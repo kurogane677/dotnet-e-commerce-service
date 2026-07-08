@@ -24,9 +24,9 @@
   <ItemGroup>
     <Folder Include="Application\Models\Requests\" />
     <Folder Include="Domain\Commons\Interfaces\" />
+    <Folder Include="Domain\Modules\" />
     <Folder Include="Domain\Services\" />
     <Folder Include="Domain\Repositories\" />
-    <Folder Include="Domain\Middlewares\" />
     <Folder Include="Infrastructure\Services\" />
     <Folder Include="Infrastructure\utilities\" />
   </ItemGroup>

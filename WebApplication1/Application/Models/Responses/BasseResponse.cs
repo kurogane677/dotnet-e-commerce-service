@@ -25,4 +25,21 @@ namespace WebApplication1.Application.models.responses
         public int totalPage {  get; set; }
         public int limit { get; set; }
     }
+
+    public interface IPagedResultMarker
+    {
+        object ToBaseResponse();
+    }
+
+    public class PagedResult<T> : IPagedResultMarker
+    {
+        public T Data { get; set; } = default!;
+        public Pagination Pagination { get; set; } = null!;
+
+        public object ToBaseResponse() => new BaseResponse<T>
+        {
+            data = Data,
+            pagination = Pagination
+        };
+    }
 }
