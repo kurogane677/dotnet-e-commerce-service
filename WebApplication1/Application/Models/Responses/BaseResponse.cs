@@ -8,8 +8,9 @@ namespace WebApplication1.Application.models.responses
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public T? data { get; set; }
-        
-        public String message { get; set; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public String? message { get; set; }
         
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public String? errors { get; set; }

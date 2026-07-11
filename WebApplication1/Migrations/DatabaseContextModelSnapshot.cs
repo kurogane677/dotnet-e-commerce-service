@@ -39,8 +39,10 @@ namespace WebApplication1.Migrations
                         .HasColumnName("action");
 
                     b.Property<DateTime>("ChangedAt")
+                        .ValueGeneratedOnAdd()
                         .HasColumnType("timestamp with time zone")
-                        .HasColumnName("changed_at");
+                        .HasColumnName("changed_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
 
                     b.Property<Guid?>("ChangedBy")
                         .HasColumnType("uuid")
