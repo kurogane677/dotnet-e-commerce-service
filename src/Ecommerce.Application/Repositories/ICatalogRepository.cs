@@ -1,0 +1,12 @@
+using Ecommerce.Domain.Entities.Product;
+namespace Ecommerce.Application.Repositories;
+internal interface ICatalogRepository
+{
+    Task<IReadOnlyList<Categories>> GetCategoriesAsync(CancellationToken ct);
+    Task<Categories?> GetCategoryAsync(Guid id, CancellationToken ct);
+    Task<bool> CategoryExistsAsync(Guid id, CancellationToken ct);
+    Task AddCategoryAsync(Categories category, CancellationToken ct);
+    Task<(IReadOnlyList<Products> Items, int Total)> GetProductsAsync(string? search, Guid? categoryId, int page, int limit, CancellationToken ct);
+    Task<Products?> GetProductAsync(Guid id, CancellationToken ct);
+    Task AddProductAsync(Products product, CancellationToken ct);
+}
