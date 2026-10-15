@@ -1,130 +1,148 @@
-# E-Commerce Database Schema
+# E-Commerce Service (.NET 10 + PostgreSQL)
 
-A PostgreSQL schema for a simple e-commerce platform, with SSO login, JWT-based
-sessions, role-based access control, soft delete, and full audit logging.
-Includes both raw SQL (`ecommerce_schema.sql`) and an EF Core 10 implementation
-(.NET) that maps to it.
+A modular, clean architecture E-Commerce platform built with **.NET 10 (ASP.NET Core)** and **PostgreSQL 17**, featuring JWT Bearer authentication, Role-Based Access Control (RBAC), multi-schema database design (`master`, `transaction`, `public`), automated audit logging, soft delete, and strict compile-time layer isolation.
 
-## Tech stack
+---
 
-- **PostgreSQL** (uses `jsonb`, `tsvector`, `inet`, GIN indexes, triggers — Postgres-specific features)
-- **.NET 10 / EF Core 10** with `Npgsql.EntityFrameworkCore.PostgreSQL`
-- **EFCore.NamingConventions** to map PascalCase C# to snake_case SQL
-- Primary keys are **GUID** (`uuid`, generated via `gen_random_uuid()`), except `audit_log.id` (bigint) and `token_blacklist.jti` (string, natural key)
+## Tech Stack
 
-## Entity overview
+- **Framework:** .NET 10 (`net10.0`), C# 13
+- **ORM:** Entity Framework Core 10 (`Npgsql.EntityFrameworkCore.PostgreSQL`)
+- **Database:** PostgreSQL 17 (multi-schema, `jsonb`, `tsvector`, GIN indexes, trigger-based audit logging)
+- **Naming Convention:** `EFCore.NamingConventions` (PascalCase C# mapped to snake_case SQL)
+- **Security:** JWT Bearer authentication (`System.IdentityModel.Tokens.Jwt`) + `BCrypt.Net-Next`
+- **Documentation:** Scalar OpenAPI UI (`Scalar.AspNetCore`) at `/scalar/v1`
+- **Testing:** xUnit + `Microsoft.AspNetCore.Mvc.Testing` + InMemory EF Core Provider
+
+---
+
+## Modular Solution Architecture
+
+The solution uses a strict **Modular Layered Architecture** (`Ecommerce.slnx`) enforcing compile-time boundaries between layers:
+
+```
+ecommerce-dotnet-service/
+├── Ecommerce.slnx
+├── src/
+│   ├── Ecommerce.Domain/         # Core Domain: Entities, Enums (Zero external dependencies)
+│   ├── Ecommerce.Common/         # Generic primitives: BaseResponse<T>, Pagination, Filters, Middlewares
+│   ├── Ecommerce.Application/    # UseCases, DTOs, Service Contracts & Implementations, Internal Repo Interfaces
+│   ├── Ecommerce.Persistence/    # DatabaseContext, Fluent API Configurations, EF Migrations, Repo Implementations
+│   └── Ecommerce.Api/            # HTTP Controllers, DI Bootstrapping, Pipeline, Scalar UI
+├── tests/
+│   └── Ecommerce.Tests/          # Architecture tests & end-to-end integration tests
+└── Database.sql                  # PostgreSQL reference schema & trigger definitions
+```
+
+### Dependency Hierarchy & Compile-Time Guardrails
+
+```
+[Ecommerce.Api] (Controllers)
+       │
+       ▼ (Only references Service interfaces)
+[Ecommerce.Application] (Services & DTOs)
+       │
+       ▼ (Internal repo interfaces & UnitOfWork)
+[Ecommerce.Persistence] (Repositories & DbContext)
+       │
+       ▼
+[Ecommerce.Domain] (Entities & Enums)
+```
+
+- **Controller Isolation:** Repository interfaces (`IAuthRepository`, `IUnitOfWork`) and `DatabaseContext` are marked `internal`. Only `Ecommerce.Persistence` can implement them via `[InternalsVisibleTo("Ecommerce.Persistence")]`. Controllers in `Ecommerce.Api` **cannot** inject or reference repositories directly (enforced by compiler error `CS0122`).
+- **Transaction Safety:** Repositories do not execute `SaveChangesAsync()`. All commits are centralized through `IUnitOfWork` inside Application Services.
+- **Unified Response & Error Handling:** Controller responses are automatically standardized to `BaseResponse<T>` via `ApiResponseWrapper`, and exceptions are mapped to HTTP status codes via `ExceptionHandler`.
+
+---
+
+## Entity & Database Overview
+
+PostgreSQL schemas:
+- **`master`:** `users`, `roles`, `user_roles`, `categories`, `products`, `product_images`, `product_reviews`, `addresses`, `oauth_accounts`, `email_verification_tokens`, `refresh_tokens`, `token_blacklists`.
+- **`transaction`:** `orders`, `order_items`, `payments`, `cart_items`.
+- **`public`:** `audit_log`, `__EFMigrationsHistory`.
 
 | Table | Purpose |
 |---|---|
-| `users` | Core account record. Nullable `password_hash` (SSO-only accounts allowed). Soft-deletable. |
-| `oauth_accounts` | Linked SSO providers (Google, etc.) per user. A user can link more than one. |
-| `email_verification_tokens` | Single-use tokens for verifying `users.email`. |
-| `addresses` | Shipping/billing addresses, many per user. |
-| `roles` | RBAC roles: `customer`, `seller`, `admin` (seeded). |
-| `user_roles` | Many-to-many join between `users` and `roles`. Composite PK. |
-| `categories` | Product categories, self-referencing for nesting. Soft-deletable. |
-| `products` | Core catalog. `attributes` (jsonb) for flexible specs, `search_vector` (generated tsvector) for full-text search. Soft-deletable. |
-| `product_images` | Images per product. |
-| `cart_items` | Active shopping cart, one row per user/product pair. |
-| `orders` | Order header: status, total, shipping address. **Never** soft-deleted — cancellation is a status change. |
-| `order_items` | Line items with a price snapshot (`unit_price`) so historical orders stay accurate if the product price later changes. |
-| `payments` | Payment attempts/records per order. |
-| `refresh_tokens` | Stored, hashed JWT refresh tokens. Supports device tracking and rotation (`replaced_by_id`). |
-| `token_blacklist` | Revoked-but-not-yet-expired JWT access tokens, keyed by `jti`. |
-| `reviews` | Product reviews (1–5 rating). Soft-deletable (moderation takedown). |
-| `audit_log` | Generic before/after change log, populated by DB triggers — not written to by the app. |
+| `users` | Core account record with nullable `password_hash` (supports SSO). Soft-deletable. |
+| `oauth_accounts` | Linked SSO providers (Google, etc.) per user. |
+| `addresses` | Shipping/billing addresses per user. |
+| `roles` & `user_roles` | RBAC roles (`customer`, `seller`, `admin`). Many-to-many join. |
+| `categories` | Product categories supporting hierarchical nesting via `parent_id`. |
+| `products` | Core catalog with `attributes` (`jsonb`) and auto-generated `search_vector` (`tsvector`) for full-text search. GIN-indexed. |
+| `cart_items` | Active shopping cart items per user. |
+| `orders` & `order_items` | Financial transactions. Price snapshot (`unit_price`) preserved. **Never** deleted. |
+| `payments` | Payment transaction records per order. |
+| `refresh_tokens` | Hashed JWT refresh tokens with rotation and device tracking. |
+| `token_blacklist` | Revoked access tokens keyed by `jti`. |
+| `audit_log` | Trigger-based before/after audit trail for insert/update/delete. |
 
-## Key design decisions
+---
 
-**Soft delete** is applied only where "deleting" is a real product action:
-`users`, `categories`, `products`, `reviews`. Transactional records
-(`orders`, `order_items`, `payments`) are never deleted, soft or hard — a
-cancelled order is a `status` change, since financial history must persist.
-EF Core enforces this automatically via `HasQueryFilter(x => x.DeletedAt == null)`,
-so normal queries transparently exclude deleted rows.
+## Getting Started
 
-**Audit log** is trigger-based, not application-based, so it can't be bypassed
-by forgetting to log a change in some code path. A single generic
-`fn_audit_trigger()` handles any table with a plain `id` column
-(`users`, `products`, `orders`, `payments`, `roles`); `user_roles` has its own
-variant (`fn_audit_user_roles_trigger()`) since it has a composite key —
-audit rows for it are keyed by `user_id`, since "who gained/lost what role" is
-the security-relevant fact.
+### Prerequisites
 
-**SSO + email verification**: `oauth_accounts` is a separate table (not a
-column on `users`) so one user can link multiple providers.
-`provider_user_id` is unique per `provider` (Google's `sub` claim, etc.).
-`password_hash` is nullable for SSO-only accounts.
+- [.NET 10 SDK](https://dotnet.microsoft.com/)
+- PostgreSQL 17 running on `localhost:5432`
+- EF Core CLI tool:
+  ```bash
+  dotnet tool install --global dotnet-ef
+  ```
 
-**JWT sessions**: access tokens are short-lived and stateless — never stored.
-Only refresh tokens are persisted (as a hash, never raw), enabling remote
-logout, rotation, and per-device session tracking. `token_blacklist` covers
-the one gap in stateless JWTs: revoking an access token before its natural
-expiry (password change, ban, "log out everywhere").
+### 1. Clone & Configuration
 
-**RBAC**: `roles` + `user_roles` (many-to-many) rather than a single `role`
-column, so a user can hold multiple roles (e.g. `customer` + `seller`)
-without a schema change.
+Update `src/Ecommerce.Api/appsettings.json` with your database credentials:
 
-**Full-text & flexible search**: `products.search_vector` is a `GENERATED
-ALWAYS ... STORED` tsvector combining name (weight A) and description
-(weight B), auto-updated by Postgres itself. `products.attributes` (jsonb)
-holds free-form specs (color, size, etc.) queryable via `@>`. Both are
-GIN-indexed.
-
-## GIN indexes
-
-| Index | On | Enables |
-|---|---|---|
-| `idx_products_search_vector` | `products.search_vector` | `WHERE search_vector @@ to_tsquery(...)` full-text search |
-| `idx_products_attributes` | `products.attributes` | `WHERE attributes @> '{"color":"red"}'` |
-| `idx_audit_log_data` | `audit_log.old_data, new_data` | Searching audit history by field-level change |
-| *(optional, commented out)* `idx_products_name_trgm` | `products.name` | Typo-tolerant `ILIKE` search, requires `pg_trgm` |
-
-## Project structure (.NET)
-
-```
-ECommerce/
-├── ECommerce.csproj
-├── Models/
-│   └── Entities.cs              # All entity classes (Guid PKs, no default-value initializers)
-├── Data/
-│   ├── ApplicationDbContext.cs  # Fluent API config, query filters, seed data
-│   └── DesignTimeDbContextFactory.cs
-└── Migrations/
-    └── ..._InitialCreate.cs
+```json
+{
+  "ConnectionStrings": {
+    "DefaultConnection": "Host=localhost;Port=5432;Database=dotnet_playground;Username=postgres;Password=postgres"
+  },
+  "Jwt": {
+    "key": "YourSuperSecretKeyWithMinimumLengthRequirement12345!",
+    "issuer": "Local",
+    "audience": "Local",
+    "expiresTime": 3600000
+  }
+}
 ```
 
-## Setup
+### 2. Run Database Migrations
+
+Apply EF Core migrations to create schemas and tables:
 
 ```bash
-dotnet restore
-dotnet ef migrations add InitialCreate
-dotnet ef database update
+dotnet ef database update --project src/Ecommerce.Persistence --startup-project src/Ecommerce.Api
 ```
 
-Connection string (update in `DesignTimeDbContextFactory.cs` and your
-`appsettings.json`):
+### 3. Build & Run Tests
 
+Verify architecture constraints and integration tests:
+
+```bash
+# Build all projects in solution
+dotnet build Ecommerce.slnx
+
+# Execute test suite
+dotnet test Ecommerce.slnx
 ```
-Host=localhost;Port=5432;Database=ecommerce;Username=postgres;Password=postgres
+
+### 4. Run the API
+
+```bash
+dotnet run --project src/Ecommerce.Api --urls http://127.0.0.1:5100
 ```
 
-## Gotchas to remember
+- **API Endpoints:** `http://127.0.0.1:5100/api/`
+- **Scalar API Documentation:** `http://127.0.0.1:5100/scalar/v1`
+- **OpenAPI Specification:** `http://127.0.0.1:5100/openapi/v1.json`
 
-- **Seed data (`HasData`) needs static, hardcoded values** for every
-  required property (`Id`, `CreatedAt`, etc.) — no `Guid.NewGuid()`,
-  no `DateTime.UtcNow`. Seed rows are baked into the migration as literal
-  SQL at design time, not generated at runtime.
-- **`gen_random_uuid()` defaults only apply to real runtime inserts**
-  (via `SaveChangesAsync()`), never to seeded rows.
-- **Never set `Id` in application code** — leave it as `Guid.Empty` (the
-  default) when constructing a new entity; Postgres generates it and EF
-  reads it back via `RETURNING id`.
-- The `PossibleIncorrectRequiredNavigationWithQueryFilterInteractionWarning`
-  is expected and intentionally suppressed — soft-deleting a user should
-  not hide their historical orders/tokens.
-- `UseSnakeCaseNamingConvention()` must be applied everywhere
-  `DbContextOptions` are built (both `DesignTimeDbContextFactory` and
-  `Program.cs`'s `AddDbContext`), or migrations and runtime will disagree
-  on column names.
+---
+
+## Design Invariants to Remember
+
+1. **Transactional Immutability:** Records in `orders`, `order_items`, and `payments` are never deleted (neither hard nor soft). Order cancellation is strictly a `status` transition.
+2. **Soft Delete Transparency:** `HasQueryFilter(x => x.DeletedAt == null)` is applied globally for catalog and user entities.
+3. **Atomic Stock Mutation:** Inventory updates must use atomic checks (`WHERE stock_qty >= @qty`) rather than read-then-write loops.
+4. **No Direct DbContext in Controllers:** Controllers must depend only on Application Services.
