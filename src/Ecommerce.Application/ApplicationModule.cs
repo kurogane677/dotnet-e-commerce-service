@@ -1,4 +1,5 @@
 using AutoMapper;
+using Ecommerce.Application.Catalog;
 using Ecommerce.Application.Mappers;
 using Ecommerce.Application.Repositories;
 using Ecommerce.Application.Services;
@@ -18,12 +19,12 @@ public static class ApplicationModule
             sp.GetRequiredService<IMapper>(),
             sp.GetRequiredService<IJwtService>()
         ));
+        services.AddScoped<ICatalogService>(sp => new CatalogService(
+            sp.GetRequiredService<ICatalogRepository>(),
+            sp.GetRequiredService<IUnitOfWork>()
+        ));
 
-        services.AddAutoMapper(cfg =>
-        {
-            cfg.AddProfile<AuthMapper>();
-        });
-
+        services.AddAutoMapper(cfg => cfg.AddProfile<AuthMapper>());
         return services;
     }
 }

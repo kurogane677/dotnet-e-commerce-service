@@ -1,5 +1,6 @@
 using Ecommerce.Application.Repositories;
 using Ecommerce.Persistence.Repositories;
+using Ecommerce.Persistence.Repositories.Catalog;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -25,6 +26,7 @@ public static class PersistenceModule
 
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IAuthRepository, AuthRepository>();
+        services.AddScoped<ICatalogRepository, CatalogRepository>();
 
         return services;
     }
