@@ -1,13 +1,13 @@
 using System.Net;
 using System.Net.Http.Json;
 using Ecommerce.Application.Models.Requests;
-using Ecommerce.Application.Models.Responses;
+using Ecommerce.Application.Services;
 using Ecommerce.Common.Responses;
 using Xunit;
 
 namespace Ecommerce.Tests;
 
-public class AuthIntegrationTests : IClassFixture<CustomWebApplicationFactory>
+public partial class AuthIntegrationTests : IClassFixture<CustomWebApplicationFactory>
 {
     private readonly HttpClient _client;
 
@@ -39,10 +39,11 @@ public class AuthIntegrationTests : IClassFixture<CustomWebApplicationFactory>
         var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", loginRequest);
         Assert.Equal(HttpStatusCode.OK, loginResponse.StatusCode);
 
-        var result = await loginResponse.Content.ReadFromJsonAsync<BaseResponse<AuthResponse>>();
-        Assert.NotNull(result);
-        Assert.NotNull(result.data);
-        Assert.NotEmpty(result.data.token);
+        using var json = await loginResponse.Content.ReadFromJsonAsync<System.Text.Json.JsonDocument>();
+        Assert.NotNull(json);
+        var data = json.RootElement.GetProperty("data");
+        Assert.NotEmpty(data.GetProperty("tokens").GetProperty("accessToken").GetString()!);
+        Assert.NotEmpty(data.GetProperty("tokens").GetProperty("refreshToken").GetString()!);
     }
 
     [Fact]
