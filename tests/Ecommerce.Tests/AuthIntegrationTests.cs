@@ -7,7 +7,7 @@ using Xunit;
 
 namespace Ecommerce.Tests;
 
-public class AuthIntegrationTests : IClassFixture<CustomWebApplicationFactory>
+public partial class AuthIntegrationTests : IClassFixture<CustomWebApplicationFactory>
 {
     private readonly HttpClient _client;
 

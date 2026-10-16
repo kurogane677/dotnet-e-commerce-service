@@ -1,3 +1,5 @@
+using System.Net;
+using System.Security.Claims;
 using Ecommerce.Application.Models.Requests;
 using Ecommerce.Application.Services;
 using Microsoft.AspNetCore.Authorization;
@@ -15,5 +17,5 @@ public sealed class AuthController(IAuthService service) : ControllerBase
     }
     [HttpPost("refresh")] public async Task<IActionResult> Refresh(RefreshRequest request, CancellationToken ct) => Ok(await service.RefreshAsync(request, Request.Headers["X-Device-Name"], HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent, ct));
     [Authorize, HttpPost("logout")] public async Task<IActionResult> Logout(RevokeRequest request, CancellationToken ct) { await service.RevokeAsync(request, ct); return NoContent(); }
-    [Authorize, HttpPost("logout-all")] public async Task<IActionResult> LogoutAll(CancellationToken ct) { if (!Guid.TryParse(User.FindFirst("sub")?.Value, out var id)) return Unauthorized(); await service.RevokeAllAsync(id, ct); return NoContent(); }
+    [Authorize, HttpPost("logout-all")] public async Task<IActionResult> LogoutAll(CancellationToken ct) { if (!Guid.TryParse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value, out var id)) return Unauthorized(); await service.RevokeAllAsync(id, ct); return NoContent(); }
 }

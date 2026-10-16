@@ -1,3 +1,4 @@
+using System.Net;
 using AutoMapper;
 using Ecommerce.Application.Models.Requests;
 using Ecommerce.Application.Repositories;
@@ -21,9 +22,11 @@ internal sealed class AuthService(IAuthRepository repository, IUnitOfWork unitOf
     public async Task<AuthResult> RefreshAsync(RefreshRequest request, string? deviceName, string? ipAddress, string? userAgent, CancellationToken ct = default)
     {
         var hash = tokens.HashRefreshToken(request.RefreshToken); var current = await repository.FindRefreshTokenAsync(hash, ct);
-        if (current is null || current.RevokedAt is not null || current.ExpiresAt <= DateTime.UtcNow) throw new UnauthorizedAccessException("Invalid refresh token");
+        if (current is null || current.ExpiresAt <= DateTime.UtcNow) throw new UnauthorizedAccessException("Invalid refresh token");
         if (current.ReplacedById is not null) { await RevokeAllAsync(current.UserId, ct); throw new UnauthorizedAccessException("Refresh token reuse detected"); }
+        if (current.RevokedAt is not null) throw new UnauthorizedAccessException("Invalid refresh token");
         var user = current.User; if (user.DeletedAt is not null) throw new UnauthorizedAccessException("Invalid refresh token");
+        current.LastUsedAt = DateTime.UtcNow;
         var result = await IssueAsync(user, deviceName, ipAddress, userAgent, ct, current);
         return result;
     }
@@ -37,7 +40,7 @@ internal sealed class AuthService(IAuthRepository repository, IUnitOfWork unitOf
     }
     private async Task<AuthResult> IssueAsync(Users user, string? device, string? ip, string? agent, CancellationToken ct, RefreshTokens? replaced = null)
     {
-        var raw = tokens.CreateRefreshToken(); var now = DateTime.UtcNow; var access = tokens.CreateTokens(user, raw); var refresh = new RefreshTokens { UserId = user.Id, TokenHash = tokens.HashRefreshToken(raw), DeviceName = device, UserAgent = agent, IssuedAt = now, ExpiresAt = access.RefreshTokenExpiresAt };
+        var raw = tokens.CreateRefreshToken(); var now = DateTime.UtcNow; var access = tokens.CreateTokens(user, raw); var refresh = new RefreshTokens { UserId = user.Id, TokenHash = tokens.HashRefreshToken(raw), DeviceName = device, IpAddress = IPAddress.TryParse(ip, out var parsedIp) ? parsedIp : null, UserAgent = agent, IssuedAt = now, ExpiresAt = access.RefreshTokenExpiresAt, LastUsedAt = now };
         await repository.AddRefreshTokenAsync(refresh, ct); if (replaced is not null) { replaced.RevokedAt = now; replaced.ReplacedBy = refresh; } await unitOfWork.SaveChangesAsync(ct); return new AuthResult(access, user.Username, user.Email);
     }
 }

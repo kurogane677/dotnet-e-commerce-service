@@ -24,7 +24,7 @@ internal sealed class TokenService(IConfigurationService configuration) : IToken
             new Claim(JwtRegisteredClaimNames.Email, user.Email),
             new Claim(JwtRegisteredClaimNames.Jti, jti),
             new Claim("name", user.FullName)
-        };
+        }.Concat(user.UserRoles.Select(x => new Claim(ClaimTypes.Role, x.Role.Name))).ToArray();
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(settings.key));
         var token = new JwtSecurityToken(settings.issuer, settings.audience, claims, now, accessExpires, new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
         return new AuthTokenResponse(new JwtSecurityTokenHandler().WriteToken(token), refreshToken, accessExpires, refreshExpires);
