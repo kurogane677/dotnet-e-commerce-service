@@ -11,7 +11,7 @@ internal sealed class AuthService(IAuthRepository repository, IUnitOfWork unitOf
     {
         if (await repository.ExistsByEmailAsync(request.email, ct)) throw new ArgumentException("Email already registered");
         if (await repository.ExistsByUsernameAsync(request.username, ct)) throw new ArgumentException("Username already taken");
-        var user = mapper.Map<Users>(request); user.Password = BCrypt.Net.BCrypt.HashPassword(request.password); await repository.CreateAsync(user, ct); await unitOfWork.SaveChangesAsync(ct); return "User registered successfully";
+        var user = mapper.Map<Users>(request); user.Password = BCrypt.Net.BCrypt.HashPassword(request.password); var customerRole = await repository.FindRoleByNameAsync("CUSTOMER", ct) ?? throw new InvalidOperationException("Customer role is not configured"); user.UserRoles.Add(new UserRoles { UserId = user.Id, RoleId = customerRole.Id, Role = customerRole }); await repository.CreateAsync(user, ct); await unitOfWork.SaveChangesAsync(ct); return "User registered successfully";
     }
     public async Task<AuthResult> LoginAsync(LoginRequest request, string? deviceName, string? ipAddress, string? userAgent, CancellationToken ct = default)
     {

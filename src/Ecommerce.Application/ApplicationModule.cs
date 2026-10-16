@@ -10,6 +10,7 @@ public static class ApplicationModule
     public static IServiceCollection AddApplicationModule(this IServiceCollection services)
     {
         services.AddScoped<IConfigurationService, ConfigurationService>(); services.AddScoped<ITokenService, TokenService>(); services.AddScoped<IJwtService, JwtService>();
+        services.AddScoped<IRoleService>(sp => new RoleService(sp.GetRequiredService<IRoleRepository>(), sp.GetRequiredService<IUnitOfWork>()));
         services.AddScoped<IAuthService>(sp => new AuthService(sp.GetRequiredService<IAuthRepository>(), sp.GetRequiredService<IUnitOfWork>(), sp.GetRequiredService<IMapper>(), sp.GetRequiredService<ITokenService>()));
         services.AddScoped<ICatalogService>(sp => new CatalogService(sp.GetRequiredService<ICatalogRepository>(), sp.GetRequiredService<IUnitOfWork>())); services.AddAutoMapper(cfg => cfg.AddProfile<AuthMapper>()); return services;
     }

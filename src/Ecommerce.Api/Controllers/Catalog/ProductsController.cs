@@ -1,7 +1,9 @@
 using Ecommerce.Application.Catalog;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 namespace Ecommerce.Api.Controllers.Catalog;
 [ApiController, Route("api/products")]
+[Authorize]
 public sealed class ProductsController(ICatalogService service) : ControllerBase
 {
     [HttpGet] public async Task<IActionResult> Get([FromQuery] ProductQuery query, CancellationToken ct) => Ok(await service.GetProductsAsync(query, ct));

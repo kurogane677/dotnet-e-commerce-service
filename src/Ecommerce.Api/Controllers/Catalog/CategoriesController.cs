@@ -1,7 +1,9 @@
 using Ecommerce.Application.Catalog;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Authorization;
 namespace Ecommerce.Api.Controllers.Catalog;
 [ApiController, Route("api/categories")]
+[Authorize]
 public sealed class CategoriesController(ICatalogService service) : ControllerBase
 {
     [HttpGet] public async Task<IActionResult> Get(CancellationToken ct) => Ok(await service.GetCategoriesAsync(ct));
