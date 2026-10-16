@@ -25,6 +25,18 @@ Registered in `src/Ecommerce.Api/Program.cs`:
 
 JWT role claims use `ClaimTypes.Role`. ASP.NET Core `[Authorize(Roles = "...")]` and policy checks can therefore use the same token.
 
+## Endpoint authorization matrix
+
+| Endpoint | Anonymous | Customer | Seller | Admin |
+|---|---:|---:|---:|---:|
+| `GET /api/categories` | 200 | 200 | 200 | 200 |
+| `GET /api/products` | 200 | 200 | 200 | 200 |
+| `POST/PUT/DELETE /api/categories` | 401 | 403 | 403 | allowed |
+| `POST/PUT/DELETE /api/products` | 401 | 403 | allowed | allowed |
+| `POST /api/roles/users/{id}` | 401 | 403 | 403 | allowed |
+
+Read endpoints explicitly use `[AllowAnonymous]`. Mutation endpoints use `AdminOnly` or `SellerOrAdmin`; bare `[Authorize]` is not sufficient for mutations.
+
 ## User flow
 
 New registrations receive the seeded `CUSTOMER` role. Role assignment is restricted to administrators:
@@ -36,27 +48,11 @@ Authorization: Bearer <admin-access-token>
 
 The role service verifies:
 
-1. Actor exists.
-2. Actor has `ADMIN`.
-3. Target user exists.
-4. Requested role exists.
-5. Existing user-role pair is not duplicated.
+The role service validates the role parameter before trimming/normalizing it, then verifies actor authorization, target user, role existence, and duplicate assignments.
 
 ## Catalog protection
 
-Catalog endpoints now require authentication. Future mutation endpoints should use:
-
-```csharp
-[Authorize(Policy = "SellerOrAdmin")]
-```
-
-Admin-only operations should use:
-
-```csharp
-[Authorize(Policy = "AdminOnly")]
-```
-
-Ownership checks remain application-service responsibilities. A role alone does not grant access to another user's resources.
+Catalog reads are public via `[AllowAnonymous]`. Catalog mutations use the specific policies above. Ownership checks remain application-service responsibilities; a role alone does not grant access to another user's resources.
 
 ## Layer boundaries
 
@@ -95,12 +91,22 @@ dotnet test Ecommerce.slnx --no-restore
 Result:
 
 ```text
-Passed! - Failed: 0, Passed: 5, Skipped: 0, Total: 5
+Passed! - Failed: 0, Passed: 9, Skipped: 0, Total: 9
 ```
+
+## Coverage
+
+Integration tests cover:
+
+- Anonymous catalog reads.
+- Anonymous catalog mutation rejection (`401`).
+- Anonymous role-assignment rejection (`401`).
+- Authenticated insufficient-role rejection (`403`).
+- Existing authentication and refresh-session behavior.
 
 ## Follow-up
 
-- Add explicit controller integration tests for 401 and 403 responses.
-- Add seller ownership filters after seller/store model exists.
+- Add seller ownership filters after the seller/store model exists.
 - Add admin role revoke endpoint with audit event.
 - Add role-management audit records.
+- Add dedicated admin integration fixture for successful role assignment.

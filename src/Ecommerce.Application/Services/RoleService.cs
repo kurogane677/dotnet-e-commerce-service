@@ -5,6 +5,7 @@ internal sealed class RoleService(IRoleRepository roles, IUnitOfWork unitOfWork)
 {
     public async Task AssignRoleAsync(Guid actorId, Guid userId, string roleName, CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(roleName)) throw new ArgumentException("Role is required", nameof(roleName));
         var actor = await roles.FindUserWithRolesAsync(actorId, ct) ?? throw new UnauthorizedAccessException();
         if (!actor.UserRoles.Any(x => x.Role.Name == "ADMIN")) throw new UnauthorizedAccessException("Admin role required");
         var user = await roles.FindUserWithRolesAsync(userId, ct) ?? throw new KeyNotFoundException("User not found");
