@@ -768,7 +768,7 @@ namespace Ecommerce.Persistence.Migrations
                         .HasColumnName("is_active");
 
                     b.Property<decimal>("MonthlyPrice")
-                        .HasColumnType("numeric")
+                        .HasColumnType("decimal(10,2)")
                         .HasColumnName("monthly_price");
 
                     b.Property<string>("Name")
@@ -791,7 +791,49 @@ namespace Ecommerce.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_membership_tiers");
 
-                    b.ToTable("membership_tiers", (string)null);
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_membership_tiers_name");
+
+                    b.ToTable("membership_tiers", "master");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("f1c8a1a1-1a11-4a11-8a11-111111111111"),
+                            BenefitsJson = "{\"discountPercent\":0}",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            CreatedBy = "SYSTEM",
+                            Description = "Entry membership",
+                            IsActive = true,
+                            MonthlyPrice = 0m,
+                            Name = "SILVER",
+                            Rank = 1
+                        },
+                        new
+                        {
+                            Id = new Guid("f2c8a2a2-2a22-4a22-8a22-222222222222"),
+                            BenefitsJson = "{\"discountPercent\":5}",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            CreatedBy = "SYSTEM",
+                            Description = "Gold membership",
+                            IsActive = true,
+                            MonthlyPrice = 9.99m,
+                            Name = "GOLD",
+                            Rank = 2
+                        },
+                        new
+                        {
+                            Id = new Guid("f3c8a3a3-3a33-4a33-8a33-333333333333"),
+                            BenefitsJson = "{\"discountPercent\":10}",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            CreatedBy = "SYSTEM",
+                            Description = "Premium membership",
+                            IsActive = true,
+                            MonthlyPrice = 19.99m,
+                            Name = "PLATINUM",
+                            Rank = 3
+                        });
                 });
 
             modelBuilder.Entity("Ecommerce.Domain.Entities.User.OAuthAccounts", b =>
@@ -987,10 +1029,10 @@ namespace Ecommerce.Persistence.Migrations
                     b.HasIndex("MembershipTierId")
                         .HasDatabaseName("ix_user_memberships_membership_tier_id");
 
-                    b.HasIndex("UserId")
-                        .HasDatabaseName("ix_user_memberships_user_id");
+                    b.HasIndex("UserId", "Status")
+                        .HasDatabaseName("ix_user_memberships_user_id_status");
 
-                    b.ToTable("user_memberships", (string)null);
+                    b.ToTable("user_memberships", "master");
                 });
 
             modelBuilder.Entity("Ecommerce.Domain.Entities.User.UserRoles", b =>
@@ -1298,7 +1340,7 @@ namespace Ecommerce.Persistence.Migrations
                     b.HasOne("Ecommerce.Domain.Entities.User.MembershipTiers", "MembershipTier")
                         .WithMany("UserMemberships")
                         .HasForeignKey("MembershipTierId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_user_memberships_membership_tiers_membership_tier_id");
 

@@ -74,6 +74,22 @@ dotnet ef database update \
   --startup-project src/Ecommerce.Api
 ```
 
+## Database schema
+
+Membership tables live in the `master` schema:
+
+- `master.membership_tiers`
+- `master.user_memberships`
+
+Seed tiers are `SILVER`, `GOLD`, and `PLATINUM`. Membership activation uses their stable seeded UUIDs.
+
+## Review fixes
+
+- Fluent API configuration now explicitly targets `master`.
+- Seed tiers make activation usable on a fresh database.
+- Current membership queries include suspended memberships.
+- Integration tests cover activation and suspension visibility.
+
 ## Verification
 
 ```bash
@@ -84,7 +100,7 @@ dotnet test Ecommerce.slnx --no-restore
 Result:
 
 ```text
-Passed! - Failed: 0, Passed: 18, Skipped: 0, Total: 18
+Passed! - Failed: 0, Passed: 20, Skipped: 0, Total: 20
 ```
 
 ## Deferred work
