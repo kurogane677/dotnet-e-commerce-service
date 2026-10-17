@@ -13,6 +13,7 @@ public static class PersistenceModule
         services.AddScoped<IUnitOfWork, UnitOfWork>(); services.AddScoped<IAuthRepository, AuthRepository>();
         services.AddScoped<IRoleRepository, RoleRepository>();
         services.AddScoped<IUserProfileRepository, UserProfileRepository>();
-        services.AddScoped<IAddressRepository, AddressRepository>(); services.AddScoped<ICatalogRepository, CatalogRepository>(); return services;
+        services.AddScoped<IAddressRepository, AddressRepository>();
+        services.AddScoped<IMembershipRepository, MembershipRepository>(); services.AddScoped<ICatalogRepository, CatalogRepository>(); return services;
     }
 }

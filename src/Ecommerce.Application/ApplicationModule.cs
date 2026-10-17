@@ -1,5 +1,6 @@
 using AutoMapper;
 using Ecommerce.Application.Addresses;
+using Ecommerce.Application.Membership;
 using Ecommerce.Application.Catalog;
 using Ecommerce.Application.Mappers;
 using Ecommerce.Application.Repositories;
@@ -12,6 +13,7 @@ public static class ApplicationModule
     public static IServiceCollection AddApplicationModule(this IServiceCollection services)
     {
         services.AddScoped<IConfigurationService, ConfigurationService>(); services.AddScoped<ITokenService, TokenService>(); services.AddScoped<IJwtService, JwtService>();
+        services.AddScoped<IMembershipService>(sp => new MembershipService(sp.GetRequiredService<IMembershipRepository>(), sp.GetRequiredService<IUnitOfWork>()));
         services.AddScoped<IAddressService>(sp => new AddressService(sp.GetRequiredService<IAddressRepository>(), sp.GetRequiredService<IUnitOfWork>()));
         services.AddScoped<IUserProfileService>(sp => new UserProfileService(sp.GetRequiredService<IUserProfileRepository>(), sp.GetRequiredService<IUnitOfWork>()));
         services.AddScoped<IRoleService>(sp => new RoleService(sp.GetRequiredService<IRoleRepository>(), sp.GetRequiredService<IUnitOfWork>()));

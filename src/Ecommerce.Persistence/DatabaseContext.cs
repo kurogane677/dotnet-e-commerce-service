@@ -15,6 +15,8 @@ internal class DatabaseContext : DbContext
     }
 
     public DbSet<Users> Users => Set<Users>();
+    public DbSet<MembershipTiers> MembershipTiers => Set<MembershipTiers>();
+    public DbSet<UserMemberships> UserMemberships => Set<UserMemberships>();
     public DbSet<OAuthAccounts> OAuthAccounts => Set<OAuthAccounts>();
     public DbSet<EmailVerificationTokens> EmailVerificationTokens => Set<EmailVerificationTokens>();
     public DbSet<Addresses> Addresses => Set<Addresses>();
