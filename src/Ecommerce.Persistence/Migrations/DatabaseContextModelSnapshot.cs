@@ -737,6 +737,105 @@ namespace Ecommerce.Persistence.Migrations
                     b.ToTable("email_verification_tokens", "master");
                 });
 
+            modelBuilder.Entity("Ecommerce.Domain.Entities.User.MembershipTiers", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<string>("BenefitsJson")
+                        .HasColumnType("text")
+                        .HasColumnName("benefits_json");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Description")
+                        .HasColumnType("text")
+                        .HasColumnName("description");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<decimal>("MonthlyPrice")
+                        .HasColumnType("decimal(10,2)")
+                        .HasColumnName("monthly_price");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("name");
+
+                    b.Property<int>("Rank")
+                        .HasColumnType("integer")
+                        .HasColumnName("rank");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("updated_by");
+
+                    b.HasKey("Id")
+                        .HasName("pk_membership_tiers");
+
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_membership_tiers_name");
+
+                    b.ToTable("membership_tiers", "master");
+
+                    b.HasData(
+                        new
+                        {
+                            Id = new Guid("f1c8a1a1-1a11-4a11-8a11-111111111111"),
+                            BenefitsJson = "{\"discountPercent\":0}",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            CreatedBy = "SYSTEM",
+                            Description = "Entry membership",
+                            IsActive = true,
+                            MonthlyPrice = 0m,
+                            Name = "SILVER",
+                            Rank = 1
+                        },
+                        new
+                        {
+                            Id = new Guid("f2c8a2a2-2a22-4a22-8a22-222222222222"),
+                            BenefitsJson = "{\"discountPercent\":5}",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            CreatedBy = "SYSTEM",
+                            Description = "Gold membership",
+                            IsActive = true,
+                            MonthlyPrice = 9.99m,
+                            Name = "GOLD",
+                            Rank = 2
+                        },
+                        new
+                        {
+                            Id = new Guid("f3c8a3a3-3a33-4a33-8a33-333333333333"),
+                            BenefitsJson = "{\"discountPercent\":10}",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            CreatedBy = "SYSTEM",
+                            Description = "Premium membership",
+                            IsActive = true,
+                            MonthlyPrice = 19.99m,
+                            Name = "PLATINUM",
+                            Rank = 3
+                        });
+                });
+
             modelBuilder.Entity("Ecommerce.Domain.Entities.User.OAuthAccounts", b =>
                 {
                     b.Property<Guid>("Id")
@@ -871,6 +970,69 @@ namespace Ecommerce.Persistence.Migrations
                             Description = "Full access to manage the platform",
                             Name = "ADMIN"
                         });
+                });
+
+            modelBuilder.Entity("Ecommerce.Domain.Entities.User.UserMemberships", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("created_by");
+
+                    b.Property<DateTime?>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<Guid>("MembershipTierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("membership_tier_id");
+
+                    b.Property<DateTime>("StartedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("started_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<DateTime?>("SuspendedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("suspended_at");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_user_memberships");
+
+                    b.HasIndex("MembershipTierId")
+                        .HasDatabaseName("ix_user_memberships_membership_tier_id");
+
+                    b.HasIndex("UserId", "Status")
+                        .HasDatabaseName("ix_user_memberships_user_id_status");
+
+                    b.ToTable("user_memberships", "master");
                 });
 
             modelBuilder.Entity("Ecommerce.Domain.Entities.User.UserRoles", b =>
@@ -1173,6 +1335,27 @@ namespace Ecommerce.Persistence.Migrations
                     b.Navigation("User");
                 });
 
+            modelBuilder.Entity("Ecommerce.Domain.Entities.User.UserMemberships", b =>
+                {
+                    b.HasOne("Ecommerce.Domain.Entities.User.MembershipTiers", "MembershipTier")
+                        .WithMany("UserMemberships")
+                        .HasForeignKey("MembershipTierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_memberships_membership_tiers_membership_tier_id");
+
+                    b.HasOne("Ecommerce.Domain.Entities.User.Users", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_user_memberships_users_user_id");
+
+                    b.Navigation("MembershipTier");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("Ecommerce.Domain.Entities.User.UserRoles", b =>
                 {
                     b.HasOne("Ecommerce.Domain.Entities.User.Roles", "Role")
@@ -1206,6 +1389,11 @@ namespace Ecommerce.Persistence.Migrations
                     b.Navigation("Items");
 
                     b.Navigation("Payments");
+                });
+
+            modelBuilder.Entity("Ecommerce.Domain.Entities.User.MembershipTiers", b =>
+                {
+                    b.Navigation("UserMemberships");
                 });
 
             modelBuilder.Entity("Ecommerce.Domain.Entities.User.Roles", b =>
