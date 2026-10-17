@@ -12,6 +12,7 @@ public static class PersistenceModule
         var cs = configuration.GetConnectionString("DefaultConnection"); if (!services.Any(d => d.ServiceType == typeof(DbContextOptions<DatabaseContext>))) services.AddDbContext<DatabaseContext>(o => o.UseNpgsql(cs).UseSnakeCaseNamingConvention());
         services.AddScoped<IUnitOfWork, UnitOfWork>(); services.AddScoped<IAuthRepository, AuthRepository>();
         services.AddScoped<IRoleRepository, RoleRepository>();
-        services.AddScoped<IUserProfileRepository, UserProfileRepository>(); services.AddScoped<ICatalogRepository, CatalogRepository>(); return services;
+        services.AddScoped<IUserProfileRepository, UserProfileRepository>();
+        services.AddScoped<IAddressRepository, AddressRepository>(); services.AddScoped<ICatalogRepository, CatalogRepository>(); return services;
     }
 }
