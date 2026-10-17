@@ -4,7 +4,7 @@ using Ecommerce.Domain.Entities.User;
 
 namespace Ecommerce.Application.Mappers;
 
-public class AuthMapper : Profile
+public class AuthMapper : AutoMapper.Profile
 {
     public AuthMapper()
     {

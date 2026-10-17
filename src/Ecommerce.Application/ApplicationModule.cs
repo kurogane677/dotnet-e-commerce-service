@@ -2,6 +2,7 @@ using AutoMapper;
 using Ecommerce.Application.Catalog;
 using Ecommerce.Application.Mappers;
 using Ecommerce.Application.Repositories;
+using Ecommerce.Application.Profile;
 using Ecommerce.Application.Services;
 using Microsoft.Extensions.DependencyInjection;
 namespace Ecommerce.Application;
@@ -10,6 +11,7 @@ public static class ApplicationModule
     public static IServiceCollection AddApplicationModule(this IServiceCollection services)
     {
         services.AddScoped<IConfigurationService, ConfigurationService>(); services.AddScoped<ITokenService, TokenService>(); services.AddScoped<IJwtService, JwtService>();
+        services.AddScoped<IUserProfileService>(sp => new UserProfileService(sp.GetRequiredService<IUserProfileRepository>(), sp.GetRequiredService<IUnitOfWork>()));
         services.AddScoped<IRoleService>(sp => new RoleService(sp.GetRequiredService<IRoleRepository>(), sp.GetRequiredService<IUnitOfWork>()));
         services.AddScoped<IAuthService>(sp => new AuthService(sp.GetRequiredService<IAuthRepository>(), sp.GetRequiredService<IUnitOfWork>(), sp.GetRequiredService<IMapper>(), sp.GetRequiredService<ITokenService>()));
         services.AddScoped<ICatalogService>(sp => new CatalogService(sp.GetRequiredService<ICatalogRepository>(), sp.GetRequiredService<IUnitOfWork>())); services.AddAutoMapper(cfg => cfg.AddProfile<AuthMapper>()); return services;
