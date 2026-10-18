@@ -8,10 +8,10 @@ Branch: `feat/user-profile`
 All endpoints require a valid JWT and operate only on the authenticated user from the token.
 
 ```http
-GET /api/me
-PUT /api/me
-PUT /api/me/password
-DELETE /api/me
+GET /api/user/current
+PUT /api/user/current
+PUT /api/user/security/password
+DELETE /api/user/current
 ```
 
 ## Profile response
@@ -65,7 +65,7 @@ The service verifies the current BCrypt hash before replacing it. New passwords 
 
 ## Delete account
 
-`DELETE /api/me` performs a soft delete by setting `DeletedAt`. Normal EF Core query filters exclude the account afterward. Hard deletion is intentionally avoided because related order and audit history must remain intact.
+`DELETE /api/user/current` performs a soft delete by setting `DeletedAt`. Normal EF Core query filters exclude the account afterward. Hard deletion is intentionally avoided because related order and audit history must remain intact.
 
 ## Architecture
 

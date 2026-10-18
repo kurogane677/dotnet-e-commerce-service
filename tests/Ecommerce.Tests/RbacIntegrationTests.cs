@@ -28,7 +28,7 @@ public partial class AuthIntegrationTests
     [Fact]
     public async Task RoleAssignment_WithoutToken_ShouldReturnUnauthorized()
     {
-        var response = await _client.PostAsync($"/api/roles/users/{Guid.NewGuid()}?role=SELLER", null);
+        var response = await _client.PostAsync($"/api/user/roles/users/{Guid.NewGuid()}?role=SELLER", null);
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
@@ -41,7 +41,7 @@ public partial class AuthIntegrationTests
         using var json = JsonDocument.Parse(await login.Content.ReadAsStringAsync());
         var token = json.RootElement.GetProperty("data").GetProperty("tokens").GetProperty("accessToken").GetString()!;
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        var response = await _client.PostAsync($"/api/roles/users/{Guid.NewGuid()}", null);
+        var response = await _client.PostAsync($"/api/user/roles/users/{Guid.NewGuid()}", null);
         _client.DefaultRequestHeaders.Authorization = null;
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }

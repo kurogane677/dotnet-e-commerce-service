@@ -3,7 +3,7 @@ using Ecommerce.Application.Membership;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 namespace Ecommerce.Api.Controllers;
-[ApiController, Route("api/me/membership"), Authorize]
+[ApiController, Route("api/user/membership"), Authorize]
 public sealed class MembershipController(IMembershipService service) : ControllerBase
 {
     private Guid UserId => Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value ?? throw new UnauthorizedAccessException());

@@ -3,7 +3,7 @@ using Ecommerce.Application.Addresses;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 namespace Ecommerce.Api.Controllers;
-[ApiController, Route("api/me/addresses"), Authorize]
+[ApiController, Route("api/user/address"), Authorize]
 public sealed class AddressController(IAddressService service) : ControllerBase
 {
     private Guid UserId => Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value ?? throw new UnauthorizedAccessException());

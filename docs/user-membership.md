@@ -6,9 +6,9 @@ Branch: `feat/user-membership`
 ## Endpoints
 
 ```http
-GET /api/me/membership
-POST /api/me/membership
-POST /api/me/membership/suspend
+GET /api/user/membership
+POST /api/user/membership
+POST /api/user/membership/suspend
 ```
 
 All endpoints require JWT authentication.
