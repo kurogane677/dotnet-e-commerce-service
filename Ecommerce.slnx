@@ -2,6 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/Ecommerce.Api/Ecommerce.Api.csproj" />
     <Project Path="src/Ecommerce.Application/Ecommerce.Application.csproj" />
+    <Project Path="src/Ecommerce.Bootstrapper/Ecommerce.Bootstrapper.csproj" />
     <Project Path="src/Ecommerce.Common/Ecommerce.Common.csproj" />
     <Project Path="src/Ecommerce.Domain/Ecommerce.Domain.csproj" />
     <Project Path="src/Ecommerce.Persistence/Ecommerce.Persistence.csproj" />

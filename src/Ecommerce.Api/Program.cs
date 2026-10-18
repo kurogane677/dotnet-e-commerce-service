@@ -1,10 +1,9 @@
 using System.Text;
-using Ecommerce.Application;
+using Ecommerce.Bootstrapper;
 using Ecommerce.Common;
 using Ecommerce.Common.Interceptors;
 using Ecommerce.Common.Middlewares;
 using Ecommerce.Common.Utilities;
-using Ecommerce.Persistence;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.IdentityModel.Tokens;
@@ -12,11 +11,9 @@ using Scalar.AspNetCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. Modular Library Registrations
 builder.Services
     .AddCommonModule()
-    .AddApplicationModule()
-    .AddPersistenceModule(builder.Configuration);
+    .AddEcommerceModules(builder.Configuration);
 
 // 2. Response Wrapper & Validation Standardization
 builder.Services.AddControllers(options =>
