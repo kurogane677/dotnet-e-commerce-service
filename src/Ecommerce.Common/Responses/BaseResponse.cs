@@ -5,17 +5,22 @@ namespace Ecommerce.Common.Responses;
 
 public class BaseResponse<T>
 {
-    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public T? data { get; set; }
+    public bool success { get; set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? message { get; set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public string? errors { get; set; }
+    public T? data { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IDictionary<string, string[]>? errors { get; set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Pagination? pagination { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? traceId { get; set; }
 }
 
 public class Pagination
@@ -38,6 +43,8 @@ public class PagedResult<T> : IPagedResultMarker
 
     public object ToBaseResponse() => new BaseResponse<T>
     {
+        success = true,
+        message = "Success",
         data = Data,
         pagination = Pagination
     };

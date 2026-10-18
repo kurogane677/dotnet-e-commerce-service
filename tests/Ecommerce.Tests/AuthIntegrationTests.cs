@@ -47,6 +47,26 @@ public partial class AuthIntegrationTests : IClassFixture<CustomWebApplicationFa
     }
 
     [Fact]
+    public async Task ResponseContract_SuccessContainsSuccessAndMessage()
+    {
+        var response = await _client.GetAsync("/api/products");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonDocument>();
+        Assert.True(json!.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal("Success", json.RootElement.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task ResponseContract_UnauthorizedUsesStructuredErrorShape()
+    {
+        var response = await _client.GetAsync("/api/me");
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        using var json = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonDocument>();
+        Assert.False(json!.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal("Unauthorized", json.RootElement.GetProperty("message").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(json.RootElement.GetProperty("traceId").GetString()));
+    }
+    [Fact]
     public async Task Login_WithWrongPassword_ShouldReturnUnauthorized()
     {
         var registerRequest = new RegisterRequest

@@ -9,15 +9,16 @@ public static class ValidationRequestHandler
     {
         options.InvalidModelStateResponseFactory = context =>
         {
-            var errors = string.Join(" | ", context.ModelState
+            var errors = context.ModelState
                 .Where(e => e.Value?.Errors.Count > 0)
-                .SelectMany(e => e.Value!.Errors.Select(x => $"{e.Key}: {x.ErrorMessage}")));
+                .ToDictionary(e => e.Key, e => e.Value!.Errors.Select(x => x.ErrorMessage).ToArray());
 
             var response = new BaseResponse<object?>
             {
-                data = null,
-                message = "Bad Request",
-                errors = errors
+                success = false,
+                message = "Validation failed",
+                errors = errors,
+                traceId = System.Diagnostics.Activity.Current?.Id ?? context.HttpContext.TraceIdentifier
             };
 
             return new BadRequestObjectResult(response);
