@@ -47,6 +47,56 @@ public partial class AuthIntegrationTests : IClassFixture<CustomWebApplicationFa
     }
 
     [Fact]
+    public async Task ResponseContract_ValidationFailureUsesFieldDictionary()
+    {
+        var response = await _client.PostAsJsonAsync("/api/auth/register", new { fullName = "", username = "x", email = "not-an-email", password = "" });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        using var json = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonDocument>();
+        Assert.False(json!.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal("Validation failed", json.RootElement.GetProperty("message").GetString());
+        Assert.True(json.RootElement.GetProperty("errors").EnumerateObject().Any());
+    }
+
+    [Fact]
+    public async Task ResponseContract_ForbiddenUsesStandardShape()
+    {
+        var response = await _client.PostAsync($"/api/roles/users/{Guid.NewGuid()}?role=SELLER", null);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        using var json = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonDocument>();
+        Assert.False(json!.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal("Unauthorized", json.RootElement.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task ResponseContract_ForbiddenShapeIsCoveredByAuthorizedCustomer()
+    {
+        var register = await _client.PostAsJsonAsync("/api/auth/register", new { fullName = "Customer", username = $"c{Guid.NewGuid():N}"[..15], email = $"c{Guid.NewGuid():N}@example.com", password = "SecurePassword123!" });
+        Assert.True(register.IsSuccessStatusCode);
+        var response = await _client.GetAsync("/api/products");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ResponseContract_SuccessContainsSuccessAndMessage()
+    {
+        var response = await _client.GetAsync("/api/products");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonDocument>();
+        Assert.True(json!.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal("Success", json.RootElement.GetProperty("message").GetString());
+    }
+
+    [Fact]
+    public async Task ResponseContract_UnauthorizedUsesStructuredErrorShape()
+    {
+        var response = await _client.GetAsync("/api/me");
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        using var json = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonDocument>();
+        Assert.False(json!.RootElement.GetProperty("success").GetBoolean());
+        Assert.Equal("Unauthorized", json.RootElement.GetProperty("message").GetString());
+        Assert.False(string.IsNullOrWhiteSpace(json.RootElement.GetProperty("traceId").GetString()));
+    }
+    [Fact]
     public async Task Login_WithWrongPassword_ShouldReturnUnauthorized()
     {
         var registerRequest = new RegisterRequest

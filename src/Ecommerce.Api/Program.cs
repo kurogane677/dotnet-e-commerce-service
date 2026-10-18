@@ -27,13 +27,30 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
 });
 
 // 3. JWT Authentication & Authorization
-var jwtKey = builder.Configuration["Jwt:key"] ?? "$#@!INISECRETKEYRAHASIAABACOTBATKUDUPANJANGANJING123454321!@#";
+var jwtKey = builder.Configuration["Jwt:key"]
+    ?? (builder.Environment.IsDevelopment() ? throw new InvalidOperationException("Jwt:key must be configured through user secrets or environment variables") : throw new InvalidOperationException("Jwt:key is required"));
 var jwtIssuer = builder.Configuration["Jwt:issuer"] ?? "Local";
 var jwtAudience = builder.Configuration["Jwt:audience"] ?? "Local";
 
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     .AddJwtBearer(options =>
     {
+        options.Events = new JwtBearerEvents
+        {
+            OnChallenge = async context =>
+            {
+                context.HandleResponse();
+                context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+                context.Response.ContentType = "application/json";
+                await context.Response.WriteAsJsonAsync(new Ecommerce.Common.Responses.BaseResponse<object?> { success = false, message = "Unauthorized", traceId = System.Diagnostics.Activity.Current?.Id ?? context.HttpContext.TraceIdentifier });
+            },
+            OnForbidden = async context =>
+            {
+                context.Response.StatusCode = StatusCodes.Status403Forbidden;
+                context.Response.ContentType = "application/json";
+                await context.Response.WriteAsJsonAsync(new Ecommerce.Common.Responses.BaseResponse<object?> { success = false, message = "Forbidden", traceId = System.Diagnostics.Activity.Current?.Id ?? context.HttpContext.TraceIdentifier });
+            }
+        };
         options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,

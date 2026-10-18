@@ -18,6 +18,8 @@ public class ApiResponseWrapper : IAsyncResultFilter
             {
                 objectResult.Value = new BaseResponse<object?>
                 {
+                    success = true,
+                    message = "Success",
                     data = objectResult.Value
                 };
             }
@@ -32,4 +34,5 @@ public class ApiResponseWrapper : IAsyncResultFilter
         var type = value.GetType();
         return type.IsGenericType && type.GetGenericTypeDefinition() == typeof(BaseResponse<>);
     }
+
 }

@@ -37,9 +37,11 @@ public class ExceptionHandler
 
             var response = new BaseResponse<object?>
             {
+                success = false,
                 data = null,
                 message = message,
-                errors = _env.IsDevelopment() ? ex.ToString() : null
+                errors = null,
+                traceId = System.Diagnostics.Activity.Current?.Id ?? context.TraceIdentifier
             };
 
             await context.Response.WriteAsync(JsonSerializer.Serialize(response));
