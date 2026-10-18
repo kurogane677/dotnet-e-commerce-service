@@ -8,10 +8,10 @@ Branch: `feat/user-addresses`
 All endpoints require JWT authentication and scope data to the authenticated user:
 
 ```http
-GET /api/me/addresses
-POST /api/me/addresses
-PUT /api/me/addresses/{id}
-DELETE /api/me/addresses/{id}
+GET /api/user/address
+POST /api/user/address
+PUT /api/user/address/{id}
+DELETE /api/user/address/{id}
 ```
 
 ## Create/update payload

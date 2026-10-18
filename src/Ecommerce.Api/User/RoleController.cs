@@ -3,7 +3,7 @@ using Ecommerce.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 namespace Ecommerce.Api.Controllers;
-[ApiController, Route("api/roles"), Authorize(Policy = "AdminOnly")]
+[ApiController, Route("api/user/roles"), Authorize(Policy = "AdminOnly")]
 public sealed class RoleController(IRoleService service) : ControllerBase
 {
     [HttpPost("users/{userId:guid}")]

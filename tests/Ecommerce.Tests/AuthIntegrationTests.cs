@@ -60,7 +60,7 @@ public partial class AuthIntegrationTests : IClassFixture<CustomWebApplicationFa
     [Fact]
     public async Task ResponseContract_ForbiddenUsesStandardShape()
     {
-        var response = await _client.PostAsync($"/api/roles/users/{Guid.NewGuid()}?role=SELLER", null);
+        var response = await _client.PostAsync($"/api/user/roles/users/{Guid.NewGuid()}?role=SELLER", null);
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         using var json = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonDocument>();
         Assert.False(json!.RootElement.GetProperty("success").GetBoolean());
@@ -89,7 +89,7 @@ public partial class AuthIntegrationTests : IClassFixture<CustomWebApplicationFa
     [Fact]
     public async Task ResponseContract_UnauthorizedUsesStructuredErrorShape()
     {
-        var response = await _client.GetAsync("/api/me");
+        var response = await _client.GetAsync("/api/user/current");
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         using var json = await response.Content.ReadFromJsonAsync<System.Text.Json.JsonDocument>();
         Assert.False(json!.RootElement.GetProperty("success").GetBoolean());
