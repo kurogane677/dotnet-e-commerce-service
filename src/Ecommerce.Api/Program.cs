@@ -27,7 +27,8 @@ builder.Services.Configure<ApiBehaviorOptions>(options =>
 });
 
 // 3. JWT Authentication & Authorization
-var jwtKey = builder.Configuration["Jwt:key"] ?? "$#@!INISECRETKEYRAHASIAABACOTBATKUDUPANJANGANJING123454321!@#";
+var jwtKey = builder.Configuration["Jwt:key"]
+    ?? (builder.Environment.IsDevelopment() ? throw new InvalidOperationException("Jwt:key must be configured through user secrets or environment variables") : throw new InvalidOperationException("Jwt:key is required"));
 var jwtIssuer = builder.Configuration["Jwt:issuer"] ?? "Local";
 var jwtAudience = builder.Configuration["Jwt:audience"] ?? "Local";
 
