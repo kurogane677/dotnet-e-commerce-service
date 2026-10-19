@@ -13,7 +13,10 @@ namespace Ecommerce.Persistence.Configurations.ItemConfigurations
             
             builder.Property(p => p.Price).HasColumnType("decimal(10,2)");
             
+            builder.Property(p => p.Sku).IsRequired().HasMaxLength(50);
+            builder.Property(p => p.IdempotencyKey).HasMaxLength(100);
             builder.HasIndex(p => p.Sku).IsUnique();
+            builder.HasIndex(p => p.IdempotencyKey).IsUnique();
             
             builder.HasOne(p => p.Category)
                 .WithMany()

@@ -8,7 +8,8 @@ public interface ICatalogService
     Task DeleteCategoryAsync(Guid id, CancellationToken ct = default);
     Task<PagedResult<IReadOnlyList<ProductResponse>>> GetProductsAsync(ProductQuery query, CancellationToken ct = default);
     Task<ProductResponse?> GetProductAsync(Guid id, CancellationToken ct = default);
-    Task<ProductResponse> CreateProductAsync(CreateProductRequest request, CancellationToken ct = default);
+    Task<ProductResponse?> GetProductBySkuAsync(string sku, CancellationToken ct = default);
+    Task<ProductResponse> CreateProductAsync(CreateProductRequest request, string? idempotencyKey, CancellationToken ct = default);
     Task<ProductResponse> UpdateProductAsync(Guid id, UpdateProductRequest request, CancellationToken ct = default);
     Task DeleteProductAsync(Guid id, CancellationToken ct = default);
 }

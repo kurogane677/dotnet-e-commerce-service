@@ -379,6 +379,11 @@ namespace Ecommerce.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("description");
 
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("idempotency_key");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean")
                         .HasColumnName("is_active");
@@ -399,7 +404,9 @@ namespace Ecommerce.Persistence.Migrations
                         .HasComputedColumnSql("setweight(to_tsvector('english', coalesce(name, '')), 'A') || setweight(to_tsvector('english', coalesce(description, '')), 'B')", true);
 
                     b.Property<string>("Sku")
-                        .HasColumnType("text")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
                         .HasColumnName("sku");
 
                     b.Property<int>("StockQty")
@@ -424,6 +431,10 @@ namespace Ecommerce.Persistence.Migrations
 
                     b.HasIndex("CategoryId")
                         .HasDatabaseName("ix_products_category_id");
+
+                    b.HasIndex("IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_products_idempotency_key");
 
                     b.HasIndex("SearchVector")
                         .HasDatabaseName("ix_products_search_vector");

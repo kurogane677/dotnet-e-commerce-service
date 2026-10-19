@@ -1,4 +1,5 @@
 using Ecommerce.Application.Repositories;
+using Ecommerce.Common.Errors;
 using Ecommerce.Common.Responses;
 using Ecommerce.Domain.Entities.Product;
 namespace Ecommerce.Application.Catalog;
@@ -27,19 +28,33 @@ internal sealed class CatalogService(ICatalogRepository repository, IUnitOfWork 
         return new PagedResult<IReadOnlyList<ProductResponse>> { Data = items.Select(Map).ToList(), Pagination = new Pagination { total = total, page = page, limit = limit, totalPage = (int)Math.Ceiling(total / (double)limit) } };
     }
     public async Task<ProductResponse?> GetProductAsync(Guid id, CancellationToken ct = default) => (await repository.GetProductAsync(id, ct)) is { } product ? Map(product) : null;
-    public async Task<ProductResponse> CreateProductAsync(CreateProductRequest request, CancellationToken ct = default)
+    public async Task<ProductResponse?> GetProductBySkuAsync(string sku, CancellationToken ct = default) => (await repository.GetProductBySkuAsync(NormalizeSku(sku), ct)) is { } product ? Map(product) : null;
+    public async Task<ProductResponse> CreateProductAsync(CreateProductRequest request, string? idempotencyKey, CancellationToken ct = default)
     {
-        await EnsureCategoryAsync(request.CategoryId, ct); var product = new Products { CategoryId = request.CategoryId, Name = request.Name.Trim(), Description = request.Description, Price = request.Price, Sku = request.Sku, StockQty = request.StockQty, AttributesJson = request.AttributesJson }; await repository.AddProductAsync(product, ct); await unitOfWork.SaveChangesAsync(ct); return Map(product);
+        await EnsureCategoryAsync(request.CategoryId, ct);
+        var key = string.IsNullOrWhiteSpace(idempotencyKey) ? null : idempotencyKey.Trim();
+        if (key is not null && await repository.GetProductByIdempotencyKeyAsync(key, ct) is { } existing) return Map(existing);
+        var sku = NormalizeSku(request.Sku);
+        if (string.IsNullOrWhiteSpace(sku)) sku = GenerateSku(request.Name);
+        if (await repository.ProductSkuExistsAsync(sku, ct)) throw new ConflictException("SKU already exists");
+        var product = new Products { CategoryId = request.CategoryId, Name = request.Name.Trim(), Description = request.Description, Price = request.Price, Sku = sku, IdempotencyKey = key, StockQty = request.StockQty, AttributesJson = request.AttributesJson };
+        await EnsureCategoryAsync(request.CategoryId, ct); await repository.AddProductAsync(product, ct); await unitOfWork.SaveChangesAsync(ct); return Map(product);
     }
     public async Task<ProductResponse> UpdateProductAsync(Guid id, UpdateProductRequest request, CancellationToken ct = default)
     {
-        await EnsureCategoryAsync(request.CategoryId, ct); var product = await repository.GetProductAsync(id, ct) ?? throw new KeyNotFoundException("Product not found"); product.CategoryId = request.CategoryId; product.Name = request.Name.Trim(); product.Description = request.Description; product.Price = request.Price; product.Sku = request.Sku; product.StockQty = request.StockQty; product.IsActive = request.IsActive; product.AttributesJson = request.AttributesJson; await unitOfWork.SaveChangesAsync(ct); return Map(product);
+        await EnsureCategoryAsync(request.CategoryId, ct); var product = await repository.GetProductAsync(id, ct) ?? throw new KeyNotFoundException("Product not found"); product.CategoryId = request.CategoryId; product.Name = request.Name.Trim(); product.Description = request.Description; product.Price = request.Price; product.Sku = string.IsNullOrWhiteSpace(request.Sku) ? product.Sku : NormalizeSku(request.Sku); product.StockQty = request.StockQty; product.IsActive = request.IsActive; product.AttributesJson = request.AttributesJson; await unitOfWork.SaveChangesAsync(ct); return Map(product);
     }
     public async Task DeleteProductAsync(Guid id, CancellationToken ct = default)
     {
         var product = await repository.GetProductAsync(id, ct) ?? throw new KeyNotFoundException("Product not found"); product.DeletedAt = DateTime.UtcNow; await unitOfWork.SaveChangesAsync(ct);
     }
     private async Task EnsureCategoryAsync(Guid? id, CancellationToken ct) { if (id is not null && !await repository.CategoryExistsAsync(id.Value, ct)) throw new KeyNotFoundException("Category not found"); }
+    private static string NormalizeSku(string? sku) => sku?.Trim().ToUpperInvariant() ?? "";
+    private static string GenerateSku(string name)
+    {
+        var slug = new string(name.Trim().ToUpperInvariant().Take(10).Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray()).Trim('_');
+        return $"{slug}_{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}";
+    }
     private static CategoryResponse Map(Categories x) => new(x.Id, x.Name, x.ParentId);
     private static ProductResponse Map(Products x) => new(x.Id, x.CategoryId, x.Name, x.Description, x.Price, x.Sku, x.StockQty, x.IsActive, x.AttributesJson);
 }
