@@ -9,7 +9,7 @@ namespace Ecommerce.Persistence.Migrations
     {
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.Sql("UPDATE master.products SET sku = UPPER(LEFT(REGEXP_REPLACE(TRIM(name), '[^[:alnum:]]+', '_', 'g'), 10) || '_' || EXTRACT(EPOCH FROM created_at)::bigint::text) WHERE sku IS NULL OR BTRIM(sku) = '';");
+            migrationBuilder.Sql("UPDATE master.products p SET sku = UPPER(LEFT(REGEXP_REPLACE(TRIM(p.name), '[^[:alnum:]]+', '_', 'g'), 10) || '_' || EXTRACT(EPOCH FROM p.created_at)::bigint::text || '_' || RIGHT(REPLACE(p.id::text, '-', ''), 8)) WHERE p.sku IS NULL OR BTRIM(p.sku) = '';");
 
             migrationBuilder.AlterColumn<string>(
                 name: "sku",

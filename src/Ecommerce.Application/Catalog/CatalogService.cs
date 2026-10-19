@@ -29,20 +29,30 @@ internal sealed class CatalogService(ICatalogRepository repository, IUnitOfWork 
     }
     public async Task<ProductResponse?> GetProductAsync(Guid id, CancellationToken ct = default) => (await repository.GetProductAsync(id, ct)) is { } product ? Map(product) : null;
     public async Task<ProductResponse?> GetProductBySkuAsync(string sku, CancellationToken ct = default) => (await repository.GetProductBySkuAsync(NormalizeSku(sku), ct)) is { } product ? Map(product) : null;
-    public async Task<ProductResponse> CreateProductAsync(CreateProductRequest request, string? idempotencyKey, CancellationToken ct = default)
+    public async Task<ProductResponse> CreateProductAsync(Guid actorId, CreateProductRequest request, string? idempotencyKey, CancellationToken ct = default)
     {
         await EnsureCategoryAsync(request.CategoryId, ct);
         var key = string.IsNullOrWhiteSpace(idempotencyKey) ? null : idempotencyKey.Trim();
-        if (key is not null && await repository.GetProductByIdempotencyKeyAsync(key, ct) is { } existing) return Map(existing);
+        var fingerprint = Fingerprint(request);
+        if (key is not null && await repository.GetProductByIdempotencyKeyAsync(actorId, key, ct) is { } existing)
+        {
+            if (!string.Equals(existing.IdempotencyFingerprint, fingerprint, StringComparison.Ordinal)) throw new ConflictException("Idempotency-Key was already used with a different request");
+            return Map(existing);
+        }
         var sku = NormalizeSku(request.Sku);
         if (string.IsNullOrWhiteSpace(sku)) sku = GenerateSku(request.Name);
         if (await repository.ProductSkuExistsAsync(sku, ct)) throw new ConflictException("SKU already exists");
-        var product = new Products { CategoryId = request.CategoryId, Name = request.Name.Trim(), Description = request.Description, Price = request.Price, Sku = sku, IdempotencyKey = key, StockQty = request.StockQty, AttributesJson = request.AttributesJson };
+        var product = new Products { CategoryId = request.CategoryId, Name = request.Name.Trim(), Description = request.Description, Price = request.Price, Sku = sku, IdempotencyActorId = key is null ? null : actorId, IdempotencyKey = key, IdempotencyFingerprint = key is null ? null : fingerprint, StockQty = request.StockQty, AttributesJson = request.AttributesJson };
         await EnsureCategoryAsync(request.CategoryId, ct); await repository.AddProductAsync(product, ct); await unitOfWork.SaveChangesAsync(ct); return Map(product);
     }
     public async Task<ProductResponse> UpdateProductAsync(Guid id, UpdateProductRequest request, CancellationToken ct = default)
     {
-        await EnsureCategoryAsync(request.CategoryId, ct); var product = await repository.GetProductAsync(id, ct) ?? throw new KeyNotFoundException("Product not found"); product.CategoryId = request.CategoryId; product.Name = request.Name.Trim(); product.Description = request.Description; product.Price = request.Price; product.Sku = string.IsNullOrWhiteSpace(request.Sku) ? product.Sku : NormalizeSku(request.Sku); product.StockQty = request.StockQty; product.IsActive = request.IsActive; product.AttributesJson = request.AttributesJson; await unitOfWork.SaveChangesAsync(ct); return Map(product);
+        await EnsureCategoryAsync(request.CategoryId, ct);
+        var product = await repository.GetProductAsync(id, ct) ?? throw new KeyNotFoundException("Product not found");
+        var normalizedSku = string.IsNullOrWhiteSpace(request.Sku) ? product.Sku : NormalizeSku(request.Sku);
+        if (!string.Equals(normalizedSku, product.Sku, StringComparison.Ordinal) && await repository.ProductSkuExistsAsync(normalizedSku, ct)) throw new ConflictException("SKU already exists");
+        product.CategoryId = request.CategoryId; product.Name = request.Name.Trim(); product.Description = request.Description; product.Price = request.Price; product.Sku = normalizedSku; product.StockQty = request.StockQty; product.IsActive = request.IsActive; product.AttributesJson = request.AttributesJson;
+        await unitOfWork.SaveChangesAsync(ct); return Map(product);
     }
     public async Task DeleteProductAsync(Guid id, CancellationToken ct = default)
     {
@@ -55,6 +65,7 @@ internal sealed class CatalogService(ICatalogRepository repository, IUnitOfWork 
         var slug = new string(name.Trim().ToUpperInvariant().Take(10).Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray()).Trim('_');
         return $"{slug}_{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}";
     }
+    private static string Fingerprint(CreateProductRequest request) => System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(request))) is var hash ? Convert.ToHexString(hash) : "";
     private static CategoryResponse Map(Categories x) => new(x.Id, x.Name, x.ParentId);
     private static ProductResponse Map(Products x) => new(x.Id, x.CategoryId, x.Name, x.Description, x.Price, x.Sku, x.StockQty, x.IsActive, x.AttributesJson);
 }

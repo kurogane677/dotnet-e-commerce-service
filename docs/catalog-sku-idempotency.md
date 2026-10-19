@@ -6,10 +6,9 @@
 GET /api/products/sku/{sku}
 ```
 
-- Anonymous.
-- Exact lookup after `Trim().ToUpperInvariant()` normalization.
+- Anonymous, exact lookup after `Trim().ToUpperInvariant()`.
 - Inactive and soft-deleted products are hidden.
-- Missing SKU returns standard `404` response with `success: false`, `message`, and `traceId`.
+- Missing SKU uses standard `404` envelope with `success: false`, `message`, and `traceId`.
 - The existing ID endpoint remains available.
 
 ## Product creation
@@ -19,21 +18,24 @@ POST /api/products
 Idempotency-Key: <client-generated-key>
 ```
 
-- `SellerOrAdmin` policy required.
-- Manual SKU is trimmed and normalized to uppercase.
-- Missing/blank SKU receives a generated value based on the first ten normalized name characters and the current Unix timestamp.
-- Manual duplicate SKU returns `409 Conflict` using the standard error envelope.
-- Repeating a request with the same `Idempotency-Key` returns the existing product instead of inserting another row.
-- The key is optional for backward compatibility; clients requiring retry safety must send it.
+- `SellerOrAdmin` required.
+- Idempotency keys are scoped to authenticated seller/admin actor.
+- First request stores a deterministic SHA-256 request fingerprint.
+- Same actor + same key + same payload replays the original product.
+- Same actor + same key + different payload returns `409 Conflict`.
+- Different actors may reuse the same key.
+- Manual SKU is trimmed and normalized uppercase.
+- Blank SKU gets generated from normalized product name, timestamp, and collision-safe entity suffix.
+- Duplicate SKU returns standardized `409 Conflict`.
 
 ## Persistence
 
 - `master.products.sku` is non-null and unique.
-- `master.products.idempotency_key` is nullable and unique.
-- The migration backfills empty legacy SKUs before enforcing non-nullability.
-- Product catalog remains in the `master` schema.
+- Idempotency actor, key, and fingerprint are persisted.
+- Unique idempotency index is scoped to `(idempotency_actor_id, idempotency_key)`.
+- Legacy blank SKUs are backfilled with a product-ID suffix before non-null enforcement.
+- Product catalog remains in `master`.
 
 ## Deferred
 
-- A separate idempotency response table is not introduced. Product creation is the only current use case; add a generic table when multiple commands need replayed status/body responses.
-- Provider/storage concerns are outside this slice.
+A generic idempotency response table is deferred until multiple commands need replayed status/body responses. Product creation currently replays the durable product resource.

@@ -10,6 +10,6 @@ internal interface ICatalogRepository
     Task<Products?> GetProductAsync(Guid id, CancellationToken ct);
     Task<bool> ProductSkuExistsAsync(string sku, CancellationToken ct);
     Task<Products?> GetProductBySkuAsync(string sku, CancellationToken ct);
-    Task<Products?> GetProductByIdempotencyKeyAsync(string key, CancellationToken ct);
+    Task<Products?> GetProductByIdempotencyKeyAsync(Guid actorId, string key, CancellationToken ct);
     Task AddProductAsync(Products product, CancellationToken ct);
 }

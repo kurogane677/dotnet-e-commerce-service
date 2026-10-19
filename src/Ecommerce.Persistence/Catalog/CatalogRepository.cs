@@ -15,6 +15,6 @@ internal sealed class CatalogRepository(DatabaseContext context) : ICatalogRepos
     public Task<Products?> GetProductAsync(Guid id, CancellationToken ct) => context.Products.FirstOrDefaultAsync(x => x.Id == id, ct);
     public Task<bool> ProductSkuExistsAsync(string sku, CancellationToken ct) => context.Products.IgnoreQueryFilters().AnyAsync(x => x.Sku == sku, ct);
     public Task<Products?> GetProductBySkuAsync(string sku, CancellationToken ct) => context.Products.FirstOrDefaultAsync(x => x.Sku == sku && x.IsActive, ct);
-    public Task<Products?> GetProductByIdempotencyKeyAsync(string key, CancellationToken ct) => context.Products.FirstOrDefaultAsync(x => x.IdempotencyKey == key, ct);
+    public Task<Products?> GetProductByIdempotencyKeyAsync(Guid actorId, string key, CancellationToken ct) => context.Products.FirstOrDefaultAsync(x => x.IdempotencyActorId == actorId && x.IdempotencyKey == key, ct);
     public async Task AddProductAsync(Products product, CancellationToken ct) => await context.Products.AddAsync(product, ct);
 }
