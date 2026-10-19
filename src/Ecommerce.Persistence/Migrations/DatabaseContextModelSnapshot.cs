@@ -379,6 +379,20 @@ namespace Ecommerce.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("description");
 
+                    b.Property<Guid?>("IdempotencyActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("idempotency_actor_id");
+
+                    b.Property<string>("IdempotencyFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("idempotency_fingerprint");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("idempotency_key");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean")
                         .HasColumnName("is_active");
@@ -399,7 +413,9 @@ namespace Ecommerce.Persistence.Migrations
                         .HasComputedColumnSql("setweight(to_tsvector('english', coalesce(name, '')), 'A') || setweight(to_tsvector('english', coalesce(description, '')), 'B')", true);
 
                     b.Property<string>("Sku")
-                        .HasColumnType("text")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
                         .HasColumnName("sku");
 
                     b.Property<int>("StockQty")
@@ -433,6 +449,10 @@ namespace Ecommerce.Persistence.Migrations
                     b.HasIndex("Sku")
                         .IsUnique()
                         .HasDatabaseName("ix_products_sku");
+
+                    b.HasIndex("IdempotencyActorId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_products_idempotency_actor_id_idempotency_key");
 
                     b.ToTable("products", "master");
                 });

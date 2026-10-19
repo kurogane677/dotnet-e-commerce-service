@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Ecommerce.Common.Responses;
+using Ecommerce.Common.Errors;
 
 namespace Ecommerce.Common.Middlewares;
 
@@ -50,6 +51,7 @@ public class ExceptionHandler
 
     private static (int statusCode, string message) MapException(Exception ex) => ex switch
     {
+        ConflictException => (StatusCodes.Status409Conflict, ex.Message),
         KeyNotFoundException => (StatusCodes.Status404NotFound, "Resource not found"),
         ArgumentException => (StatusCodes.Status400BadRequest, "Invalid request"),
         UnauthorizedAccessException => (StatusCodes.Status401Unauthorized, "Unauthorized"),
