@@ -51,8 +51,16 @@ internal sealed class CatalogService(ICatalogRepository repository, IUnitOfWork 
         var product = await repository.GetProductAsync(id, ct) ?? throw new KeyNotFoundException("Product not found");
         var normalizedSku = string.IsNullOrWhiteSpace(request.Sku) ? product.Sku : NormalizeSku(request.Sku);
         if (!string.Equals(normalizedSku, product.Sku, StringComparison.Ordinal) && await repository.ProductSkuExistsAsync(normalizedSku, ct)) throw new ConflictException("SKU already exists");
-        product.CategoryId = request.CategoryId; product.Name = request.Name.Trim(); product.Description = request.Description; product.Price = request.Price; product.Sku = normalizedSku; product.StockQty = request.StockQty; product.IsActive = request.IsActive; product.AttributesJson = request.AttributesJson;
-        await unitOfWork.SaveChangesAsync(ct); return Map(product);
+        product.CategoryId = request.CategoryId;
+        product.Name = request.Name.Trim();
+        product.Description = request.Description;
+        product.Price = request.Price;
+        product.Sku = normalizedSku;
+        product.StockQty = request.StockQty;
+        product.IsActive = request.IsActive;
+        product.AttributesJson = request.AttributesJson;
+        await unitOfWork.SaveChangesAsync(ct);
+        return Map(product);
     }
     public async Task DeleteProductAsync(Guid id, CancellationToken ct = default)
     {
