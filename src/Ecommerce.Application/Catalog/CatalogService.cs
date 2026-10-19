@@ -39,10 +39,10 @@ internal sealed class CatalogService(ICatalogRepository repository, IUnitOfWork 
             if (!string.Equals(existing.IdempotencyFingerprint, fingerprint, StringComparison.Ordinal)) throw new ConflictException("Idempotency-Key was already used with a different request");
             return Map(existing);
         }
-        var sku = NormalizeSku(request.Sku);
-        if (string.IsNullOrWhiteSpace(sku)) sku = GenerateSku(request.Name);
-        if (await repository.ProductSkuExistsAsync(sku, ct)) throw new ConflictException("SKU already exists");
-        var product = new Products { CategoryId = request.CategoryId, Name = request.Name.Trim(), Description = request.Description, Price = request.Price, Sku = sku, IdempotencyActorId = key is null ? null : actorId, IdempotencyKey = key, IdempotencyFingerprint = key is null ? null : fingerprint, StockQty = request.StockQty, AttributesJson = request.AttributesJson };
+        var product = new Products { Id = Guid.NewGuid(), CategoryId = request.CategoryId, Name = request.Name.Trim(), Description = request.Description, Price = request.Price, Sku = "", IdempotencyActorId = key is null ? null : actorId, IdempotencyKey = key, IdempotencyFingerprint = key is null ? null : fingerprint, StockQty = request.StockQty, AttributesJson = request.AttributesJson };
+        product.Sku = NormalizeSku(request.Sku);
+        if (string.IsNullOrWhiteSpace(product.Sku)) product.Sku = GenerateSku(product.Name, product.Id);
+        if (await repository.ProductSkuExistsAsync(product.Sku, ct)) throw new ConflictException("SKU already exists");
         await EnsureCategoryAsync(request.CategoryId, ct); await repository.AddProductAsync(product, ct); await unitOfWork.SaveChangesAsync(ct); return Map(product);
     }
     public async Task<ProductResponse> UpdateProductAsync(Guid id, UpdateProductRequest request, CancellationToken ct = default)
@@ -68,10 +68,10 @@ internal sealed class CatalogService(ICatalogRepository repository, IUnitOfWork 
     }
     private async Task EnsureCategoryAsync(Guid? id, CancellationToken ct) { if (id is not null && !await repository.CategoryExistsAsync(id.Value, ct)) throw new KeyNotFoundException("Category not found"); }
     private static string NormalizeSku(string? sku) => sku?.Trim().ToUpperInvariant() ?? "";
-    private static string GenerateSku(string name)
+    private static string GenerateSku(string name, Guid id)
     {
         var slug = new string(name.Trim().ToUpperInvariant().Take(10).Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray()).Trim('_');
-        return $"{slug}_{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}";
+        return $"{slug}_{DateTimeOffset.UtcNow.ToUnixTimeSeconds()}_{id.ToString("N")[..8]}";
     }
     private static string Fingerprint(CreateProductRequest request) => System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(request))) is var hash ? Convert.ToHexString(hash) : "";
     private static CategoryResponse Map(Categories x) => new(x.Id, x.Name, x.ParentId);
