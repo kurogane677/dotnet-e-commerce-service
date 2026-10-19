@@ -4,6 +4,7 @@ namespace Ecommerce.Application.Addresses;
 internal sealed class AddressService(IAddressRepository repository, IUnitOfWork unitOfWork) : IAddressService
 {
     public async Task<IReadOnlyList<AddressResponse>> GetAsync(Guid userId, CancellationToken ct = default) => (await repository.GetAsync(userId, ct)).Select(Map).ToList();
+    public async Task<AddressResponse?> GetByIdAsync(Guid userId, Guid id, CancellationToken ct = default) => (await repository.FindAsync(userId, id, ct)) is { } address ? Map(address) : null;
     public async Task<AddressResponse> CreateAsync(Guid userId, CreateAddressRequest request, CancellationToken ct = default)
     {
         Validate(request.Line1, request.City, request.Country); if (request.IsDefault) await ClearDefaultsAsync(userId, ct); var address = new AddressEntity { UserId = userId, Label = request.Label?.Trim(), Line1 = request.Line1.Trim(), Line2 = request.Line2?.Trim(), City = request.City.Trim(), State = request.State?.Trim(), PostalCode = request.PostalCode?.Trim(), Country = request.Country.Trim(), IsDefault = request.IsDefault }; await repository.AddAsync(address, ct); await unitOfWork.SaveChangesAsync(ct); return Map(address);
