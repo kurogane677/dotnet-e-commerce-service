@@ -25,7 +25,7 @@ public class BaseResponse<T>
 
 public class Pagination
 {
-    public BigInteger total { get; set; }
+    public long total { get; set; }
     public int page { get; set; }
     public int totalPage { get; set; }
     public int limit { get; set; }
