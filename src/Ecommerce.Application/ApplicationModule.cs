@@ -23,6 +23,11 @@ public static class ApplicationModule
         services.AddScoped<ICatalogService>(sp => new CatalogService(sp.GetRequiredService<ICatalogRepository>(), sp.GetRequiredService<IUnitOfWork>()));
         services.AddScoped<ICartService>(sp => new CartService(sp.GetRequiredService<ICartRepository>(), sp.GetRequiredService<IUnitOfWork>()));
         services.AddScoped<ICheckoutService>(sp => new CheckoutService(sp.GetRequiredService<ICheckoutRepository>(), sp.GetRequiredService<IUnitOfWork>()));
+        services.AddScoped<IProductImageService>(sp => new ProductImageService(
+            sp.GetRequiredService<ICatalogRepository>(),
+            sp.GetRequiredService<IProductImageRepository>(),
+            sp.GetRequiredService<IUnitOfWork>(),
+            sp.GetRequiredService<Ecommerce.Application.Common.Storage.IStorageService>()));
         services.AddAutoMapper(cfg => cfg.AddProfile<AuthMapper>());
         return services;
     }

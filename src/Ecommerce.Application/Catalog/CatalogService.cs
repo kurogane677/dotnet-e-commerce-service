@@ -41,7 +41,7 @@ internal sealed class CatalogService(ICatalogRepository repository, IUnitOfWork 
             if (!string.Equals(existing.IdempotencyFingerprint, fingerprint, StringComparison.Ordinal)) throw new ConflictException("Idempotency-Key was already used with a different request");
             return Map(existing);
         }
-        var product = new Products { Id = Guid.NewGuid(), CategoryId = request.CategoryId, Name = request.Name.Trim(), Description = request.Description, Price = request.Price, Sku = "", IdempotencyActorId = key is null ? null : actorId, IdempotencyKey = key, IdempotencyFingerprint = key is null ? null : fingerprint, StockQty = request.StockQty, AttributesJson = request.AttributesJson };
+        var product = new Products { Id = Guid.NewGuid(), CategoryId = request.CategoryId, Name = request.Name.Trim(), Description = request.Description, Price = request.Price, Sku = "", IdempotencyActorId = key is null ? null : actorId, IdempotencyKey = key, IdempotencyFingerprint = key is null ? null : fingerprint, StockQty = request.StockQty, AttributesJson = request.AttributesJson, CreatedBy = actorId.ToString() };
         product.Sku = NormalizeSku(request.Sku);
         if (string.IsNullOrWhiteSpace(product.Sku)) product.Sku = GenerateSku(product.Name, product.Id);
         if (await repository.ProductSkuExistsAsync(product.Sku, ct)) throw new ConflictException("SKU already exists");
@@ -102,5 +102,16 @@ internal sealed class CatalogService(ICatalogRepository repository, IUnitOfWork 
     private static string Fingerprint(CreateProductRequest request) => System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(request))) is var hash ? Convert.ToHexString(hash) : "";
     private static bool IsUniqueConstraintViolation(Exception ex) => ex.GetType().Name.Contains("DbUpdate") || ex.InnerException?.GetType().Name.Contains("PostgresException") == true || ex.Message.Contains("UNIQUE") || ex.InnerException?.Message.Contains("duplicate") == true;
     private static CategoryResponse Map(Categories x) => new(x.Id, x.Name, x.ParentId);
-    private static ProductResponse Map(Products x) => new(x.Id, x.CategoryId, x.Name, x.Description, x.Price, x.Sku, x.StockQty, x.IsActive, x.AttributesJson);
+    private static ProductResponse Map(Products x) => new(
+        x.Id,
+        x.CategoryId,
+        x.Name,
+        x.Description,
+        x.Price,
+        x.Sku,
+        x.StockQty,
+        x.IsActive,
+        x.AttributesJson,
+        x.Images?.OrderBy(i => i.SortOrder).Select(i => new ProductImageResponse(i.Id, i.ProductId, i.Url, i.SortOrder, i.IsPrimary)).ToList()
+    );
 }

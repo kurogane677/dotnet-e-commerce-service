@@ -11,6 +11,13 @@ namespace Ecommerce.Persistence.Configurations.ItemConfigurations
         {
             builder.ToTable("product_images", SchemaEnum.MASTER.ToString().ToLower());
             
+            builder.Property(pi => pi.Url).IsRequired();
+            builder.Property(pi => pi.SortOrder).HasDefaultValue(0);
+            builder.Property(pi => pi.IsPrimary).HasDefaultValue(false);
+            builder.Property(pi => pi.CreatedAt).HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+            builder.HasIndex(pi => new { pi.ProductId, pi.SortOrder }).IsUnique();
+
             builder.HasOne(pi => pi.Product)
                 .WithMany(p => p.Images)
                 .HasForeignKey(pi => pi.ProductId)
