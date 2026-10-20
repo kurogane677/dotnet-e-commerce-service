@@ -52,6 +52,7 @@ public class ExceptionHandler
     private static (int statusCode, string message) MapException(Exception ex) => ex switch
     {
         ConflictException => (StatusCodes.Status409Conflict, ex.Message),
+        ForbiddenException => (StatusCodes.Status403Forbidden, ex.Message),
         KeyNotFoundException => (StatusCodes.Status404NotFound, "Resource not found"),
         ArgumentException => (StatusCodes.Status400BadRequest, "Invalid request"),
         UnauthorizedAccessException => (StatusCodes.Status401Unauthorized, "Unauthorized"),

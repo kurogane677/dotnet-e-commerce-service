@@ -20,6 +20,7 @@ public static class PersistenceModule
         services.AddScoped<ICatalogRepository, CatalogRepository>();
         services.AddScoped<ICartRepository, CartRepository>();
         services.AddScoped<ICheckoutRepository, CheckoutRepository>();
+        services.AddScoped<IProductImageRepository, ProductImageRepository>();
         return services;
     }
 }
