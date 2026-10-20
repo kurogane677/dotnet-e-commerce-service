@@ -8,15 +8,12 @@ internal sealed class CatalogRepository(DatabaseContext context) : ICatalogRepos
     public Task<Categories?> GetCategoryAsync(Guid id, CancellationToken ct) => context.Categories.FirstOrDefaultAsync(x => x.Id == id, ct);
     public Task<bool> CategoryExistsAsync(Guid id, CancellationToken ct) => context.Categories.AnyAsync(x => x.Id == id, ct);
     public async Task AddCategoryAsync(Categories category, CancellationToken ct) => await context.Categories.AddAsync(category, ct);
-    public async Task<(IReadOnlyList<Products> Items, int Total)> GetProductsAsync(string? search, Guid? categoryId, decimal? minPrice, decimal? maxPrice, bool? isActive, int page, int limit, CancellationToken ct)
+    public async Task<(IReadOnlyList<Products> Items, int Total)> GetProductsAsync(string? search, Guid? categoryId, decimal? minPrice, decimal? maxPrice, int page, int limit, CancellationToken ct)
     {
-        var query = context.Products.AsNoTracking().AsQueryable();
+        var query = context.Products.AsNoTracking().Where(x => x.IsActive);
         if (categoryId is not null) query = query.Where(x => x.CategoryId == categoryId);
         if (minPrice is not null) query = query.Where(x => x.Price >= minPrice.Value);
         if (maxPrice is not null) query = query.Where(x => x.Price <= maxPrice.Value);
-        // ponytail: public listing defaults to active-only; pass isActive=false explicitly to inspect inactive stock
-        var activeFilter = isActive ?? true;
-        query = query.Where(x => x.IsActive == activeFilter);
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -24,18 +21,18 @@ internal sealed class CatalogRepository(DatabaseContext context) : ICatalogRepos
             if (context.Database.IsNpgsql())
             {
                 var tsQuery = EF.Functions.WebSearchToTsQuery("english", term);
-                query = query.Where(x => (x.SearchVector != null && x.SearchVector.Matches(tsQuery)) || EF.Functions.ILike(x.Name, $"%{term}%") || EF.Functions.ILike(x.Sku, $"%{term}%"));
+                query = query.Where(x => (x.SearchVector != null && x.SearchVector.Matches(tsQuery)) || x.Sku == term);
             }
             else
             {
-                // ponytail: in-memory provider has no FTS/ILIKE; case-insensitive contains is enough for tests
+                // ponytail: in-memory provider has no FTS/tsvector; case-insensitive contains is enough for tests
                 var lowered = term.ToLowerInvariant();
                 query = query.Where(x => x.Name.ToLower().Contains(lowered) || (x.Description != null && x.Description.ToLower().Contains(lowered)) || x.Sku.ToLower().Contains(lowered));
             }
         }
 
         var total = await query.CountAsync(ct);
-        var items = await query.OrderBy(x => x.Name).Skip((page - 1) * limit).Take(limit).ToListAsync(ct);
+        var items = await query.OrderBy(x => x.Name).ThenBy(x => x.Id).Skip((page - 1) * limit).Take(limit).ToListAsync(ct);
         return (items, total);
     }
     public Task<Products?> GetProductAsync(Guid id, CancellationToken ct) => context.Products.FirstOrDefaultAsync(x => x.Id == id, ct);

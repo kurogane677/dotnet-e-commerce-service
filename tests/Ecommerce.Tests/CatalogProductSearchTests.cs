@@ -37,9 +37,11 @@ public sealed class CatalogProductSearchTests : IClassFixture<CustomWebApplicati
         Assert.Equal(1, bounded.RootElement.GetProperty("pagination").GetProperty("total").GetInt64());
         Assert.Equal($"Middle {marker}", bounded.RootElement.GetProperty("data")[0].GetProperty("name").GetString());
 
-        using var inactive = JsonDocument.Parse(await _client.GetStringAsync($"/api/products?search={marker}&isActive=false"));
-        Assert.Equal(1, inactive.RootElement.GetProperty("pagination").GetProperty("total").GetInt64());
-        Assert.Equal($"Inactive {marker}", inactive.RootElement.GetProperty("data")[0].GetProperty("name").GetString());
+        using var inactive = JsonDocument.Parse(await _client.GetStringAsync($"/api/products?search={marker}"));
+        Assert.DoesNotContain(inactive.RootElement.GetProperty("data").EnumerateArray(), x => x.GetProperty("name").GetString() == $"Inactive {marker}");
+
+        using var explicitInactive = JsonDocument.Parse(await _client.GetStringAsync($"/api/products?search={marker}&isActive=false"));
+        Assert.DoesNotContain(explicitInactive.RootElement.GetProperty("data").EnumerateArray(), x => x.GetProperty("name").GetString() == $"Inactive {marker}");
 
         using var byCategory = JsonDocument.Parse(await _client.GetStringAsync($"/api/products?categoryId={categoryId}"));
         Assert.Equal(3, byCategory.RootElement.GetProperty("pagination").GetProperty("total").GetInt64()); // inactive hidden
@@ -116,8 +118,8 @@ public sealed class CatalogFtsPostgresTests
         await using (var tx = await db.Database.BeginTransactionAsync())
         {
             await db.Database.ExecuteSqlRawAsync("SET LOCAL enable_seqscan = off;");
-            var plan = await db.Database.SqlQuery<string>($"EXPLAIN (FORMAT TEXT) SELECT id FROM master.products WHERE search_vector @@ websearch_to_tsquery('english', 'runs')").ToListAsync();
-            Assert.Contains(plan.SelectMany(p => p.Split('\n')), line => line.Contains("Bitmap Index Scan") || line.Contains("Index Scan"));
+            var plan = await db.Database.SqlQuery<string>($"EXPLAIN (FORMAT TEXT) SELECT id FROM master.products WHERE is_active AND (search_vector @@ websearch_to_tsquery('english', 'runs') OR sku = 'runs')").ToListAsync();
+            Assert.Contains(plan.SelectMany(p => p.Split('\n')), line => line.Contains("Bitmap Index Scan") || line.Contains("Index Scan") || line.Contains("BitmapOr"));
         }
     }
 }

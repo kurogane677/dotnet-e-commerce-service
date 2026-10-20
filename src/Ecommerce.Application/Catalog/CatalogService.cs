@@ -26,7 +26,7 @@ internal sealed class CatalogService(ICatalogRepository repository, IUnitOfWork 
     {
         var page = Math.Max(query.Page, 1);
         var limit = Math.Clamp(query.Limit, 1, 100);
-        var (items, total) = await repository.GetProductsAsync(query.Search, query.CategoryId, query.MinPrice, query.MaxPrice, query.IsActive, page, limit, ct);
+        var (items, total) = await repository.GetProductsAsync(query.Search, query.CategoryId, query.MinPrice, query.MaxPrice, page, limit, ct);
         return new PagedResult<IReadOnlyList<ProductResponse>> { Data = items.Select(Map).ToList(), Pagination = new Pagination { total = total, page = page, limit = limit, totalPage = (int)Math.Ceiling(total / (double)limit) } };
     }
     public async Task<ProductResponse?> GetProductAsync(Guid id, CancellationToken ct = default) => (await repository.GetProductAsync(id, ct)) is { } product ? Map(product) : null;
