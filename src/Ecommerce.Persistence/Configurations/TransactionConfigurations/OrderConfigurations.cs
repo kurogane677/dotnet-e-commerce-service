@@ -13,6 +13,11 @@ namespace Ecommerce.Persistence.Configurations.TransactionConfigurations
             
             builder.Property(o => o.TotalAmount)
                 .HasColumnType("decimal(10,2)");
+
+            builder.Property(o => o.IdempotencyActorId);
+            builder.Property(o => o.IdempotencyKey).HasMaxLength(100);
+            builder.Property(o => o.IdempotencyFingerprint).HasMaxLength(64);
+            builder.HasIndex(o => new { o.IdempotencyActorId, o.IdempotencyKey }).IsUnique();
             
             builder.HasOne(o => o.User)
                 .WithMany(u => u.Orders)

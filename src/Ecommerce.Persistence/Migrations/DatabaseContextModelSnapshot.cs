@@ -529,6 +529,20 @@ namespace Ecommerce.Persistence.Migrations
                         .HasColumnType("text")
                         .HasColumnName("created_by");
 
+                    b.Property<Guid?>("IdempotencyActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("idempotency_actor_id");
+
+                    b.Property<string>("IdempotencyFingerprint")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("idempotency_fingerprint");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("idempotency_key");
+
                     b.Property<Guid?>("ShippingAddressId")
                         .HasColumnType("uuid")
                         .HasColumnName("shipping_address_id");
@@ -562,6 +576,10 @@ namespace Ecommerce.Persistence.Migrations
 
                     b.HasIndex("UserId")
                         .HasDatabaseName("ix_orders_user_id");
+
+                    b.HasIndex("IdempotencyActorId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasDatabaseName("ix_orders_idempotency_actor_id_idempotency_key");
 
                     b.ToTable("orders", "transaction");
                 });
