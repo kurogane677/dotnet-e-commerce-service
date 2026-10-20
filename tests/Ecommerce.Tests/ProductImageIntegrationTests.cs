@@ -176,6 +176,12 @@ public sealed class ProductImageIntegrationTests : IClassFixture<CustomWebApplic
         Assert.Equal(1, images[1].GetProperty("sortOrder").GetInt32());
     }
 
+    private static byte[] CreateValid1x1PngBytes()
+    {
+        // Minimal valid 1x1 PNG
+        return Convert.FromBase64String("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+    }
+
     [Fact]
     public async Task UploadProductImage_ValidFile_UploadsAndCreatesImageRecord()
     {
@@ -183,10 +189,10 @@ public sealed class ProductImageIntegrationTests : IClassFixture<CustomWebApplic
         var product = await CreateProductAsync(sellerId.ToString());
 
         using var form = new MultipartFormDataContent();
-        var fileBytes = new byte[] { 0xFF, 0xD8, 0xFF, 0x00, 0x11, 0x22 }; // fake jpeg bytes
+        var fileBytes = CreateValid1x1PngBytes();
         var fileContent = new ByteArrayContent(fileBytes);
-        fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
-        form.Add(fileContent, "file", "photo.jpg");
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        form.Add(fileContent, "file", "photo.png");
         form.Add(new StringContent("true"), "isPrimary");
 
         var response = await sellerClient.PostAsync($"/api/products/{product.Id}/images/upload", form);
@@ -197,18 +203,19 @@ public sealed class ProductImageIntegrationTests : IClassFixture<CustomWebApplic
 
         var data = json.RootElement.GetProperty("data");
         Assert.Contains($"/products/{product.Id}/", data.GetProperty("url").GetString()!);
+        Assert.EndsWith(".webp", data.GetProperty("url").GetString()!);
         Assert.True(data.GetProperty("isPrimary").GetBoolean());
     }
 
     [Fact]
-    public async Task UploadProductImage_Exceeds5MB_ReturnsBadRequest()
+    public async Task UploadProductImage_Exceeds1MB_ReturnsBadRequest()
     {
         var (sellerClient, sellerId) = await CreateAuthenticatedClientAsync("SELLER");
         var product = await CreateProductAsync(sellerId.ToString());
 
         using var form = new MultipartFormDataContent();
-        // 5MB + 1 byte
-        var largeBytes = new byte[5 * 1024 * 1024 + 1];
+        // 1MB + 1 byte
+        var largeBytes = new byte[1 * 1024 * 1024 + 1];
         var fileContent = new ByteArrayContent(largeBytes);
         fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
         form.Add(fileContent, "file", "big.png");
@@ -233,15 +240,30 @@ public sealed class ProductImageIntegrationTests : IClassFixture<CustomWebApplic
     }
 
     [Fact]
+    public async Task UploadProductImage_FakeExtensionWithInvalidContent_ReturnsBadRequest()
+    {
+        var (sellerClient, sellerId) = await CreateAuthenticatedClientAsync("SELLER");
+        var product = await CreateProductAsync(sellerId.ToString());
+
+        using var form = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent("not a real image binary"u8.ToArray());
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        form.Add(fileContent, "file", "fake.png");
+
+        var response = await sellerClient.PostAsync($"/api/products/{product.Id}/images/upload", form);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task DeleteProductImage_CleansUpStorage()
     {
         var (sellerClient, sellerId) = await CreateAuthenticatedClientAsync("SELLER");
         var product = await CreateProductAsync(sellerId.ToString());
 
         using var form = new MultipartFormDataContent();
-        var fileContent = new ByteArrayContent(new byte[] { 1, 2, 3 });
-        fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/webp");
-        form.Add(fileContent, "file", "test.webp");
+        var fileContent = new ByteArrayContent(CreateValid1x1PngBytes());
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        form.Add(fileContent, "file", "test.png");
 
         var uploadRes = await sellerClient.PostAsync($"/api/products/{product.Id}/images/upload", form);
         Assert.Equal(HttpStatusCode.Created, uploadRes.StatusCode);

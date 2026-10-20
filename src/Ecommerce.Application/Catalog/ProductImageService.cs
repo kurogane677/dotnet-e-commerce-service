@@ -3,6 +3,8 @@ using Ecommerce.Application.Common.Storage;
 using Ecommerce.Application.Repositories;
 using Ecommerce.Common.Errors;
 using Ecommerce.Domain.Entities.Product;
+using SixLabors.ImageSharp;
+using SixLabors.ImageSharp.Formats.Webp;
 
 namespace Ecommerce.Application.Catalog;
 
@@ -13,7 +15,7 @@ internal sealed class ProductImageService(
     IStorageService storageService
 ) : IProductImageService
 {
-    private const long MaxFileSizeInBytes = 5 * 1024 * 1024; // 5 MB
+    private const long MaxFileSizeInBytes = 1 * 1024 * 1024; // 1 MB
     private static readonly HashSet<string> AllowedMimeTypes = new(StringComparer.OrdinalIgnoreCase)
     {
         "image/jpeg",
@@ -114,74 +116,82 @@ internal sealed class ProductImageService(
 
         if (fileLength > MaxFileSizeInBytes)
         {
-            throw new ArgumentException("File size exceeds 5MB limit.");
+            throw new ArgumentException("File size exceeds 1MB limit.");
         }
 
-        if (string.IsNullOrWhiteSpace(contentType) || !AllowedMimeTypes.Contains(contentType))
+        // Validate image content using ImageSharp
+        Image imageFile;
+        try
         {
-            throw new ArgumentException("Invalid file format. Allowed types: JPEG, PNG, WEBP.");
+            imageFile = await Image.LoadAsync(fileStream, ct);
+        }
+        catch (Exception)
+        {
+            throw new ArgumentException("Invalid image content. File is corrupted or not a valid image.");
         }
 
-        var extension = Path.GetExtension(fileName);
-        if (string.IsNullOrWhiteSpace(extension))
+        using (imageFile)
         {
-            extension = contentType.ToLowerInvariant() switch
+            var detectedMime = imageFile.Metadata.DecodedImageFormat?.DefaultMimeType;
+            if (string.IsNullOrWhiteSpace(detectedMime) || !AllowedMimeTypes.Contains(detectedMime))
             {
-                "image/jpeg" or "image/jpg" => ".jpg",
-                "image/png" => ".png",
-                "image/webp" => ".webp",
-                _ => ".bin"
+                throw new ArgumentException("Invalid file format. Allowed types: JPEG, PNG, WEBP.");
+            }
+
+            // Convert to webp
+            using var webpStream = new MemoryStream();
+            await imageFile.SaveAsWebpAsync(webpStream, new WebpEncoder { Quality = 80 }, ct);
+            webpStream.Position = 0;
+
+            var imageId = Guid.NewGuid();
+            var key = $"products/{productId}/{imageId}.webp";
+
+            var publicUrl = await storageService.UploadFileAsync(key, webpStream, "image/webp", ct);
+
+            var existingImages = await imageRepository.GetImagesByProductIdAsync(productId, ct);
+
+            int resolvedSortOrder;
+            if (sortOrder.HasValue)
+            {
+                if (existingImages.Any(x => x.SortOrder == sortOrder.Value))
+                {
+                    throw new ConflictException($"Sort order {sortOrder.Value} is already in use for this product");
+                }
+                resolvedSortOrder = sortOrder.Value;
+            }
+            else
+            {
+                resolvedSortOrder = existingImages.Count == 0 ? 0 : existingImages.Max(x => x.SortOrder) + 1;
+            }
+
+            bool resolvedIsPrimary = isPrimary ?? false;
+            if (existingImages.Count == 0)
+            {
+                resolvedIsPrimary = true;
+            }
+            else if (resolvedIsPrimary)
+            {
+                foreach (var existing in existingImages.Where(x => x.IsPrimary))
+                {
+                    existing.IsPrimary = false;
+                }
+            }
+
+            var image = new ProductImages
+            {
+                Id = imageId,
+                ProductId = productId,
+                Url = publicUrl,
+                SortOrder = resolvedSortOrder,
+                IsPrimary = resolvedIsPrimary,
+                CreatedAt = DateTime.UtcNow
             };
+
+            await imageRepository.AddImageAsync(image, ct);
+            await unitOfWork.SaveChangesAsync(ct);
+
+            return Map(image);
         }
-
-        var imageId = Guid.NewGuid();
-        var key = $"products/{productId}/{imageId}{extension}";
-
-        var publicUrl = await storageService.UploadFileAsync(key, fileStream, contentType, ct);
-
-        var existingImages = await imageRepository.GetImagesByProductIdAsync(productId, ct);
-
-        int resolvedSortOrder;
-        if (sortOrder.HasValue)
-        {
-            if (existingImages.Any(x => x.SortOrder == sortOrder.Value))
-            {
-                throw new ConflictException($"Sort order {sortOrder.Value} is already in use for this product");
-            }
-            resolvedSortOrder = sortOrder.Value;
-        }
-        else
-        {
-            resolvedSortOrder = existingImages.Count == 0 ? 0 : existingImages.Max(x => x.SortOrder) + 1;
-        }
-
-        bool resolvedIsPrimary = isPrimary ?? false;
-        if (existingImages.Count == 0)
-        {
-            resolvedIsPrimary = true;
-        }
-        else if (resolvedIsPrimary)
-        {
-            foreach (var existing in existingImages.Where(x => x.IsPrimary))
-            {
-                existing.IsPrimary = false;
-            }
-        }
-
-        var image = new ProductImages
-        {
-            Id = imageId,
-            ProductId = productId,
-            Url = publicUrl,
-            SortOrder = resolvedSortOrder,
-            IsPrimary = resolvedIsPrimary,
-            CreatedAt = DateTime.UtcNow
-        };
-
-        await imageRepository.AddImageAsync(image, ct);
-        await unitOfWork.SaveChangesAsync(ct);
-
-        return Map(image);
     }
 
     public async Task<ProductImageResponse> UpdateProductImageAsync(
