@@ -4,6 +4,8 @@ using Ecommerce.Application.Membership;
 using Ecommerce.Application.Catalog;
 using Ecommerce.Application.Cart;
 using Ecommerce.Application.Checkout;
+using Ecommerce.Application.Payments;
+using Ecommerce.Application.Common.Payment;
 using Ecommerce.Application.Mappers;
 using Ecommerce.Application.Repositories;
 using Ecommerce.Application.Profile;
@@ -28,6 +30,10 @@ public static class ApplicationModule
             sp.GetRequiredService<IProductImageRepository>(),
             sp.GetRequiredService<IUnitOfWork>(),
             sp.GetRequiredService<Ecommerce.Application.Common.Storage.IStorageService>()));
+        services.AddScoped<IPaymentService>(sp => new PaymentService(
+            sp.GetRequiredService<IPaymentRepository>(),
+            sp.GetRequiredService<IUnitOfWork>(),
+            sp.GetRequiredService<IPaymentGateway>()));
         services.AddAutoMapper(cfg => cfg.AddProfile<AuthMapper>());
         return services;
     }

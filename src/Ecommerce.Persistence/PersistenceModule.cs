@@ -1,9 +1,12 @@
+using Ecommerce.Application.Common.Payment;
 using Ecommerce.Application.Common.Storage;
 using Ecommerce.Application.Repositories;
+using Ecommerce.Persistence.Payment;
 using Ecommerce.Persistence.Repositories;
 using Ecommerce.Persistence.Repositories.Catalog;
 using Ecommerce.Persistence.Repositories.Cart;
 using Ecommerce.Persistence.Repositories.Checkout;
+using Ecommerce.Persistence.Repositories.Payment;
 using Ecommerce.Persistence.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -23,6 +26,18 @@ public static class PersistenceModule
         services.AddScoped<ICartRepository, CartRepository>();
         services.AddScoped<ICheckoutRepository, CheckoutRepository>();
         services.AddScoped<IProductImageRepository, ProductImageRepository>();
+        services.AddScoped<IPaymentRepository, PaymentRepository>();
+
+        services.Configure<MidtransOptions>(configuration.GetSection("Midtrans"));
+        var midtransConfig = configuration.GetSection("Midtrans").Get<MidtransOptions>();
+        if (midtransConfig is not null && !string.IsNullOrWhiteSpace(midtransConfig.ServerKey) && !midtransConfig.ServerKey.Contains("TEST_KEY_DUMMY"))
+        {
+            services.AddHttpClient<IPaymentGateway, MidtransPaymentGateway>();
+        }
+        else
+        {
+            services.AddSingleton<IPaymentGateway, InMemoryPaymentGateway>();
+        }
 
         services.Configure<CloudflareR2Options>(configuration.GetSection(CloudflareR2Options.SectionName));
         var r2Config = configuration.GetSection(CloudflareR2Options.SectionName).Get<CloudflareR2Options>();

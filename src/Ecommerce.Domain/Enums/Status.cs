@@ -5,6 +5,7 @@ namespace Ecommerce.Domain.Commons.Enums
     public enum STATUS
     {
         [Description("Pending")] PENDING,
+        [Description("Paid")] PAID,
         [Description("Processing")] PROCESSING,
         [Description("Shipped")] SHIPPED,
         [Description("Delivered")] DELIVERED,
