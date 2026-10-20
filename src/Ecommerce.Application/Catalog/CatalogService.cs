@@ -8,15 +8,43 @@ internal sealed class CatalogService(ICatalogRepository repository, IUnitOfWork 
     public async Task<IReadOnlyList<CategoryResponse>> GetCategoriesAsync(CancellationToken ct = default) => (await repository.GetCategoriesAsync(ct)).Select(Map).ToList();
     public async Task<CategoryResponse> CreateCategoryAsync(CreateCategoryRequest request, CancellationToken ct = default)
     {
+        var trimmedName = request.Name.Trim();
+        if (await repository.CategoryNameExistsAsync(trimmedName, null, ct)) throw new ConflictException($"Category with name '{trimmedName}' already exists");
         await EnsureCategoryAsync(request.ParentId, ct);
-        var category = new Categories { Name = request.Name.Trim(), ParentId = request.ParentId };
-        await repository.AddCategoryAsync(category, ct); await unitOfWork.SaveChangesAsync(ct); return Map(category);
+        var category = new Categories { Name = trimmedName, ParentId = request.ParentId };
+        await repository.AddCategoryAsync(category, ct);
+        try
+        {
+            await unitOfWork.SaveChangesAsync(ct);
+            return Map(category);
+        }
+        catch (Exception ex) when (IsUniqueConstraintViolation(ex))
+        {
+            throw new ConflictException($"Category with name '{trimmedName}' already exists");
+        }
     }
     public async Task<CategoryResponse> UpdateCategoryAsync(Guid id, UpdateCategoryRequest request, CancellationToken ct = default)
     {
         var category = await repository.GetCategoryAsync(id, ct) ?? throw new KeyNotFoundException("Category not found");
+        var trimmedName = request.Name.Trim();
+        if (await repository.CategoryNameExistsAsync(trimmedName, id, ct)) throw new ConflictException($"Category with name '{trimmedName}' already exists");
         if (request.ParentId == id) throw new ArgumentException("Category cannot be its own parent");
-        await EnsureCategoryAsync(request.ParentId, ct); category.Name = request.Name.Trim(); category.ParentId = request.ParentId; await unitOfWork.SaveChangesAsync(ct); return Map(category);
+        if (request.ParentId is not null)
+        {
+            await EnsureNoCycleAsync(id, request.ParentId.Value, ct);
+            await EnsureCategoryAsync(request.ParentId, ct);
+        }
+        category.Name = trimmedName;
+        category.ParentId = request.ParentId;
+        try
+        {
+            await unitOfWork.SaveChangesAsync(ct);
+            return Map(category);
+        }
+        catch (Exception ex) when (IsUniqueConstraintViolation(ex))
+        {
+            throw new ConflictException($"Category with name '{trimmedName}' already exists");
+        }
     }
     public async Task DeleteCategoryAsync(Guid id, CancellationToken ct = default)
     {
@@ -93,6 +121,25 @@ internal sealed class CatalogService(ICatalogRepository repository, IUnitOfWork 
         var product = await repository.GetProductAsync(id, ct) ?? throw new KeyNotFoundException("Product not found"); product.DeletedAt = DateTime.UtcNow; await unitOfWork.SaveChangesAsync(ct);
     }
     private async Task EnsureCategoryAsync(Guid? id, CancellationToken ct) { if (id is not null && !await repository.CategoryExistsAsync(id.Value, ct)) throw new KeyNotFoundException("Category not found"); }
+    private async Task EnsureNoCycleAsync(Guid categoryId, Guid targetParentId, CancellationToken ct)
+    {
+        var visited = new HashSet<Guid> { categoryId };
+        Guid? currentParentId = targetParentId;
+        while (currentParentId is not null)
+        {
+            if (visited.Contains(currentParentId.Value))
+            {
+                throw new InvalidOperationException("Circular category hierarchy detected");
+            }
+            visited.Add(currentParentId.Value);
+            var parent = await repository.GetCategoryAsync(currentParentId.Value, ct);
+            if (parent is null || parent.DeletedAt is not null)
+            {
+                throw new KeyNotFoundException("Parent category not found or has been deleted");
+            }
+            currentParentId = parent.ParentId;
+        }
+    }
     private static string NormalizeSku(string? sku) => sku?.Trim().ToUpperInvariant() ?? "";
     private static string GenerateSku(string name, Guid id)
     {

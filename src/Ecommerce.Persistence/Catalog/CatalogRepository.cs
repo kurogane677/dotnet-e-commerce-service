@@ -7,6 +7,13 @@ internal sealed class CatalogRepository(DatabaseContext context) : ICatalogRepos
     public async Task<IReadOnlyList<Categories>> GetCategoriesAsync(CancellationToken ct) => await context.Categories.AsNoTracking().OrderBy(x => x.Name).ToListAsync(ct);
     public Task<Categories?> GetCategoryAsync(Guid id, CancellationToken ct) => context.Categories.FirstOrDefaultAsync(x => x.Id == id, ct);
     public Task<bool> CategoryExistsAsync(Guid id, CancellationToken ct) => context.Categories.AnyAsync(x => x.Id == id, ct);
+    public Task<bool> CategoryNameExistsAsync(string name, Guid? excludeId, CancellationToken ct)
+    {
+        var lowered = name.Trim().ToLower();
+        var query = context.Categories.Where(x => x.Name.ToLower() == lowered);
+        if (excludeId is not null) query = query.Where(x => x.Id != excludeId.Value);
+        return query.AnyAsync(ct);
+    }
     public async Task AddCategoryAsync(Categories category, CancellationToken ct) => await context.Categories.AddAsync(category, ct);
     public async Task<(IReadOnlyList<Products> Items, int Total)> GetProductsAsync(string? search, Guid? categoryId, decimal? minPrice, decimal? maxPrice, int page, int limit, CancellationToken ct)
     {
