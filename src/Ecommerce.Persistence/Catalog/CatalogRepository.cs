@@ -20,8 +20,7 @@ internal sealed class CatalogRepository(DatabaseContext context) : ICatalogRepos
             var term = search.Trim();
             if (context.Database.IsNpgsql())
             {
-                var tsQuery = EF.Functions.WebSearchToTsQuery("english", term);
-                query = query.Where(x => (x.SearchVector != null && x.SearchVector.Matches(tsQuery)) || x.Sku == term);
+                query = query.Where(x => (x.SearchVector != null && x.SearchVector.Matches(EF.Functions.WebSearchToTsQuery("english", term))) || x.Sku == term);
             }
             else
             {

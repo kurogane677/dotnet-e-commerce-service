@@ -101,11 +101,17 @@ public sealed class CatalogFtsPostgresTests
 
         var options = new DbContextOptionsBuilder<DatabaseContext>().UseNpgsql(ConnectionString).UseSnakeCaseNamingConvention().Options;
         await using var db = new DatabaseContext(options);
+        var repo = new Ecommerce.Persistence.Repositories.Catalog.CatalogRepository(db);
 
         var marker = Guid.NewGuid().ToString("N")[..8];
         // "Runs" stems to 'run'; ILIKE '%runs%' would NOT match "Running"
         db.Products.Add(new Products { Id = Guid.NewGuid(), Name = $"Running {marker}", Description = "trail", Price = 12m, Sku = $"FTS-{marker}", StockQty = 3 });
         await db.SaveChangesAsync();
+
+        // End-to-end repository call verifies translation without client-evaluation exception
+        var (repoItems, repoTotal) = await repo.GetProductsAsync("runs", null, null, null, 1, 10, CancellationToken.None);
+        Assert.True(repoTotal >= 1);
+        Assert.Contains(repoItems, p => p.Sku == $"FTS-{marker}");
 
         var ftsMatches = await db.Products
             .Where(p => p.Sku == $"FTS-{marker}")
