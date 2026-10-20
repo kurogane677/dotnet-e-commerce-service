@@ -176,6 +176,86 @@ public sealed class ProductImageIntegrationTests : IClassFixture<CustomWebApplic
         Assert.Equal(1, images[1].GetProperty("sortOrder").GetInt32());
     }
 
+    [Fact]
+    public async Task UploadProductImage_ValidFile_UploadsAndCreatesImageRecord()
+    {
+        var (sellerClient, sellerId) = await CreateAuthenticatedClientAsync("SELLER");
+        var product = await CreateProductAsync(sellerId.ToString());
+
+        using var form = new MultipartFormDataContent();
+        var fileBytes = new byte[] { 0xFF, 0xD8, 0xFF, 0x00, 0x11, 0x22 }; // fake jpeg bytes
+        var fileContent = new ByteArrayContent(fileBytes);
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+        form.Add(fileContent, "file", "photo.jpg");
+        form.Add(new StringContent("true"), "isPrimary");
+
+        var response = await sellerClient.PostAsync($"/api/products/{product.Id}/images/upload", form);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.True(json.RootElement.GetProperty("success").GetBoolean());
+
+        var data = json.RootElement.GetProperty("data");
+        Assert.Contains($"/products/{product.Id}/", data.GetProperty("url").GetString()!);
+        Assert.True(data.GetProperty("isPrimary").GetBoolean());
+    }
+
+    [Fact]
+    public async Task UploadProductImage_Exceeds5MB_ReturnsBadRequest()
+    {
+        var (sellerClient, sellerId) = await CreateAuthenticatedClientAsync("SELLER");
+        var product = await CreateProductAsync(sellerId.ToString());
+
+        using var form = new MultipartFormDataContent();
+        // 5MB + 1 byte
+        var largeBytes = new byte[5 * 1024 * 1024 + 1];
+        var fileContent = new ByteArrayContent(largeBytes);
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        form.Add(fileContent, "file", "big.png");
+
+        var response = await sellerClient.PostAsync($"/api/products/{product.Id}/images/upload", form);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UploadProductImage_InvalidMimeType_ReturnsBadRequest()
+    {
+        var (sellerClient, sellerId) = await CreateAuthenticatedClientAsync("SELLER");
+        var product = await CreateProductAsync(sellerId.ToString());
+
+        using var form = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent("echo bad"u8.ToArray());
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("application/x-sh");
+        form.Add(fileContent, "file", "script.sh");
+
+        var response = await sellerClient.PostAsync($"/api/products/{product.Id}/images/upload", form);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeleteProductImage_CleansUpStorage()
+    {
+        var (sellerClient, sellerId) = await CreateAuthenticatedClientAsync("SELLER");
+        var product = await CreateProductAsync(sellerId.ToString());
+
+        using var form = new MultipartFormDataContent();
+        var fileContent = new ByteArrayContent(new byte[] { 1, 2, 3 });
+        fileContent.Headers.ContentType = new MediaTypeHeaderValue("image/webp");
+        form.Add(fileContent, "file", "test.webp");
+
+        var uploadRes = await sellerClient.PostAsync($"/api/products/{product.Id}/images/upload", form);
+        Assert.Equal(HttpStatusCode.Created, uploadRes.StatusCode);
+        using var json = JsonDocument.Parse(await uploadRes.Content.ReadAsStringAsync());
+        var imageId = json.RootElement.GetProperty("data").GetProperty("id").GetGuid();
+
+        var delRes = await sellerClient.DeleteAsync($"/api/products/{product.Id}/images/{imageId}");
+        Assert.Equal(HttpStatusCode.NoContent, delRes.StatusCode);
+
+        var listRes = await _client.GetAsync($"/api/products/{product.Id}/images");
+        using var listJson = JsonDocument.Parse(await listRes.Content.ReadAsStringAsync());
+        Assert.Empty(listJson.RootElement.GetProperty("data").EnumerateArray());
+    }
+
     private async Task<(HttpClient Client, Guid UserId)> CreateAuthenticatedClientAsync(string roleName)
     {
         var email = $"user-{Guid.NewGuid():N}@example.com";

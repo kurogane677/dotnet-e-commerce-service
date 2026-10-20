@@ -1,4 +1,5 @@
 using Ecommerce.Application.Catalog;
+using Ecommerce.Application.Common.Storage;
 using Ecommerce.Application.Repositories;
 using Ecommerce.Common.Errors;
 using Ecommerce.Domain.Entities.Product;
@@ -8,9 +9,19 @@ namespace Ecommerce.Application.Catalog;
 internal sealed class ProductImageService(
     ICatalogRepository catalogRepository,
     IProductImageRepository imageRepository,
-    IUnitOfWork unitOfWork
+    IUnitOfWork unitOfWork,
+    IStorageService storageService
 ) : IProductImageService
 {
+    private const long MaxFileSizeInBytes = 5 * 1024 * 1024; // 5 MB
+    private static readonly HashSet<string> AllowedMimeTypes = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "image/jpeg",
+        "image/jpg",
+        "image/png",
+        "image/webp"
+    };
+
     public async Task<IReadOnlyList<ProductImageResponse>> GetProductImagesAsync(Guid productId, CancellationToken ct = default)
     {
         var product = await catalogRepository.GetProductAsync(productId, ct)
@@ -70,6 +81,100 @@ internal sealed class ProductImageService(
             Url = request.Url.Trim(),
             SortOrder = sortOrder,
             IsPrimary = isPrimary,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        await imageRepository.AddImageAsync(image, ct);
+        await unitOfWork.SaveChangesAsync(ct);
+
+        return Map(image);
+    }
+
+    public async Task<ProductImageResponse> UploadProductImageAsync(
+        Guid actorId,
+        bool isAdmin,
+        Guid productId,
+        Stream fileStream,
+        string fileName,
+        string contentType,
+        long fileLength,
+        bool? isPrimary = null,
+        int? sortOrder = null,
+        CancellationToken ct = default)
+    {
+        var product = await catalogRepository.GetProductAsync(productId, ct)
+            ?? throw new KeyNotFoundException("Product not found");
+
+        ValidateOwnership(product, actorId, isAdmin);
+
+        if (fileLength <= 0)
+        {
+            throw new ArgumentException("File cannot be empty.");
+        }
+
+        if (fileLength > MaxFileSizeInBytes)
+        {
+            throw new ArgumentException("File size exceeds 5MB limit.");
+        }
+
+        if (string.IsNullOrWhiteSpace(contentType) || !AllowedMimeTypes.Contains(contentType))
+        {
+            throw new ArgumentException("Invalid file format. Allowed types: JPEG, PNG, WEBP.");
+        }
+
+        var extension = Path.GetExtension(fileName);
+        if (string.IsNullOrWhiteSpace(extension))
+        {
+            extension = contentType.ToLowerInvariant() switch
+            {
+                "image/jpeg" or "image/jpg" => ".jpg",
+                "image/png" => ".png",
+                "image/webp" => ".webp",
+                _ => ".bin"
+            };
+        }
+
+        var imageId = Guid.NewGuid();
+        var key = $"products/{productId}/{imageId}{extension}";
+
+        var publicUrl = await storageService.UploadFileAsync(key, fileStream, contentType, ct);
+
+        var existingImages = await imageRepository.GetImagesByProductIdAsync(productId, ct);
+
+        int resolvedSortOrder;
+        if (sortOrder.HasValue)
+        {
+            if (existingImages.Any(x => x.SortOrder == sortOrder.Value))
+            {
+                throw new ConflictException($"Sort order {sortOrder.Value} is already in use for this product");
+            }
+            resolvedSortOrder = sortOrder.Value;
+        }
+        else
+        {
+            resolvedSortOrder = existingImages.Count == 0 ? 0 : existingImages.Max(x => x.SortOrder) + 1;
+        }
+
+        bool resolvedIsPrimary = isPrimary ?? false;
+        if (existingImages.Count == 0)
+        {
+            resolvedIsPrimary = true;
+        }
+        else if (resolvedIsPrimary)
+        {
+            foreach (var existing in existingImages.Where(x => x.IsPrimary))
+            {
+                existing.IsPrimary = false;
+            }
+        }
+
+        var image = new ProductImages
+        {
+            Id = imageId,
+            ProductId = productId,
+            Url = publicUrl,
+            SortOrder = resolvedSortOrder,
+            IsPrimary = resolvedIsPrimary,
             CreatedAt = DateTime.UtcNow
         };
 
@@ -189,6 +294,30 @@ internal sealed class ProductImageService(
         }
 
         await unitOfWork.SaveChangesAsync(ct);
+
+        // Best effort storage cleanup if URL has a storage key pattern
+        await TryCleanupStorageAsync(image.Url, ct);
+    }
+
+    private async Task TryCleanupStorageAsync(string url, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(url)) return;
+
+        try
+        {
+            // Key format products/{productId}/{imageId}.{ext}
+            const string marker = "products/";
+            int index = url.IndexOf(marker, StringComparison.OrdinalIgnoreCase);
+            if (index >= 0)
+            {
+                string key = url.Substring(index);
+                await storageService.DeleteFileAsync(key, ct);
+            }
+        }
+        catch
+        {
+            // Storage cleanup failure should not prevent DB deletion from completing
+        }
     }
 
     private static void ValidateOwnership(Products product, Guid actorId, bool isAdmin)

@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Ecommerce.Application.Catalog;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Ecommerce.Api.Controllers.Catalog;
@@ -26,6 +27,35 @@ public sealed class ProductImagesController(IProductImageService service) : Cont
     public async Task<IActionResult> AddImage(Guid productId, [FromBody] CreateProductImageRequest request, CancellationToken ct)
     {
         var created = await service.AddProductImageAsync(UserId, IsAdmin, productId, request, ct);
+        return CreatedAtAction(nameof(GetImages), new { productId }, created);
+    }
+
+    [HttpPost("upload"), Authorize(Policy = "SellerOrAdmin")]
+    public async Task<IActionResult> UploadImage(
+        Guid productId,
+        [FromForm] IFormFile file,
+        [FromForm] bool? isPrimary,
+        [FromForm] int? sortOrder,
+        CancellationToken ct)
+    {
+        if (file == null || file.Length == 0)
+        {
+            return BadRequest(new { message = "File is required and cannot be empty." });
+        }
+
+        using var stream = file.OpenReadStream();
+        var created = await service.UploadProductImageAsync(
+            UserId,
+            IsAdmin,
+            productId,
+            stream,
+            file.FileName,
+            file.ContentType,
+            file.Length,
+            isPrimary,
+            sortOrder,
+            ct);
+
         return CreatedAtAction(nameof(GetImages), new { productId }, created);
     }
 
