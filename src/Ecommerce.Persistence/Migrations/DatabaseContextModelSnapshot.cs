@@ -252,6 +252,10 @@ namespace Ecommerce.Persistence.Migrations
                     b.HasKey("Id")
                         .HasName("pk_categories");
 
+                    b.HasIndex("Name")
+                        .IsUnique()
+                        .HasDatabaseName("ix_categories_name");
+
                     b.HasIndex("ParentId")
                         .HasDatabaseName("ix_categories_parent_id");
 

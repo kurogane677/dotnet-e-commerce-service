@@ -11,6 +11,9 @@ namespace Ecommerce.Persistence.Configurations.ItemConfigurations
         {
             builder.ToTable("categories", SchemaEnum.MASTER.ToString().ToLower());
             
+            builder.HasIndex(c => c.Name)
+                .IsUnique();
+            
             builder.HasOne(c => c.Parent)
                 .WithMany()
                 .HasForeignKey(c => c.ParentId)

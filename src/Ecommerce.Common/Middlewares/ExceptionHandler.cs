@@ -54,7 +54,7 @@ public class ExceptionHandler
         ConflictException => (StatusCodes.Status409Conflict, ex.Message),
         ForbiddenException => (StatusCodes.Status403Forbidden, ex.Message),
         KeyNotFoundException => (StatusCodes.Status404NotFound, "Resource not found"),
-        ArgumentException => (StatusCodes.Status400BadRequest, "Invalid request"),
+        ArgumentException or InvalidOperationException => (StatusCodes.Status400BadRequest, ex.Message.Length > 0 ? ex.Message : "Invalid request"),
         UnauthorizedAccessException => (StatusCodes.Status401Unauthorized, "Unauthorized"),
         _ => (StatusCodes.Status500InternalServerError, "An unexpected error occurred")
     };
