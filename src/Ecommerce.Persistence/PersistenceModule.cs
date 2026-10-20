@@ -1,6 +1,7 @@
 using Ecommerce.Application.Repositories;
 using Ecommerce.Persistence.Repositories;
 using Ecommerce.Persistence.Repositories.Catalog;
+using Ecommerce.Persistence.Repositories.Cart;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,6 +15,9 @@ public static class PersistenceModule
         services.AddScoped<IRoleRepository, RoleRepository>();
         services.AddScoped<IUserProfileRepository, UserProfileRepository>();
         services.AddScoped<IAddressRepository, AddressRepository>();
-        services.AddScoped<IMembershipRepository, MembershipRepository>(); services.AddScoped<ICatalogRepository, CatalogRepository>(); return services;
+        services.AddScoped<IMembershipRepository, MembershipRepository>();
+        services.AddScoped<ICatalogRepository, CatalogRepository>();
+        services.AddScoped<ICartRepository, CartRepository>();
+        return services;
     }
 }

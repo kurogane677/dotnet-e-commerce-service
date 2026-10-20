@@ -2,6 +2,7 @@ using AutoMapper;
 using Ecommerce.Application.Addresses;
 using Ecommerce.Application.Membership;
 using Ecommerce.Application.Catalog;
+using Ecommerce.Application.Cart;
 using Ecommerce.Application.Mappers;
 using Ecommerce.Application.Repositories;
 using Ecommerce.Application.Profile;
@@ -18,6 +19,9 @@ public static class ApplicationModule
         services.AddScoped<IUserProfileService>(sp => new UserProfileService(sp.GetRequiredService<IUserProfileRepository>(), sp.GetRequiredService<IUnitOfWork>()));
         services.AddScoped<IRoleService>(sp => new RoleService(sp.GetRequiredService<IRoleRepository>(), sp.GetRequiredService<IUnitOfWork>()));
         services.AddScoped<IAuthService>(sp => new AuthService(sp.GetRequiredService<IAuthRepository>(), sp.GetRequiredService<IUnitOfWork>(), sp.GetRequiredService<IMapper>(), sp.GetRequiredService<ITokenService>()));
-        services.AddScoped<ICatalogService>(sp => new CatalogService(sp.GetRequiredService<ICatalogRepository>(), sp.GetRequiredService<IUnitOfWork>())); services.AddAutoMapper(cfg => cfg.AddProfile<AuthMapper>()); return services;
+        services.AddScoped<ICatalogService>(sp => new CatalogService(sp.GetRequiredService<ICatalogRepository>(), sp.GetRequiredService<IUnitOfWork>()));
+        services.AddScoped<ICartService>(sp => new CartService(sp.GetRequiredService<ICartRepository>(), sp.GetRequiredService<IUnitOfWork>()));
+        services.AddAutoMapper(cfg => cfg.AddProfile<AuthMapper>());
+        return services;
     }
 }
