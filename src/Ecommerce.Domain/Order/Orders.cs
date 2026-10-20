@@ -13,6 +13,10 @@ namespace Ecommerce.Domain.Entities.Transactions
         public string Status { get; set; } = STATUS.PENDING.ToString();
         public decimal TotalAmount { get; set; }
 
+        public Guid? IdempotencyActorId { get; set; }
+        public string? IdempotencyKey { get; set; }
+        public string? IdempotencyFingerprint { get; set; }
+
         public ICollection<OrderItems> Items { get; set; } = new List<OrderItems>();
         public ICollection<Payments> Payments { get; set; } = new List<Payments>();
     }
