@@ -1,8 +1,11 @@
 namespace Ecommerce.Application.Catalog;
 
-public sealed record SeedCatalogResult(int CategoriesCount, int ProductsCount, string Message);
-
+/// <summary>
+/// Fills an empty catalog with dummy data. Development-only.
+/// </summary>
 public interface ICatalogSeeder
 {
-    Task<SeedCatalogResult> SeedAsync(int categoryCount = 10, int productCount = 50, bool clearExisting = false, CancellationToken ct = default);
+    Task<CatalogSeedResult> SeedAsync(CancellationToken cancellationToken = default);
 }
+
+public sealed record CatalogSeedResult(int Categories, int Products);
