@@ -75,6 +75,17 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
+// CLI seed flag support: dotnet run -- --seed
+if (args.Contains("--seed"))
+{
+    using var scope = app.Services.CreateScope();
+    var seeder = scope.ServiceProvider.GetRequiredService<Ecommerce.Application.Catalog.ICatalogSeeder>();
+    var clear = args.Contains("--seed-clear");
+    var res = await seeder.SeedAsync(clearExisting: clear);
+    Console.WriteLine($"[CatalogSeeder] Finished: {res.Message} (Categories: {res.CategoriesCount}, Products: {res.ProductsCount})");
+    return;
+}
+
 // Global Exception Handler Middleware
 app.UseMiddleware<ExceptionHandler>();
 
