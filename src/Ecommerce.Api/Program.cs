@@ -75,14 +75,31 @@ builder.Services.AddOpenApi();
 
 var app = builder.Build();
 
-// CLI seed flag support: dotnet run -- --seed
-if (args.Contains("--seed"))
+// CLI database migration & seeding support (e.g. dotnet run -- --migrate --seed)
+var hasMigrate = args.Contains("--migrate");
+var hasSeed = args.Contains("--seed");
+var hasSeedClear = args.Contains("--seed-clear");
+
+if (hasMigrate || hasSeed || hasSeedClear)
 {
     using var scope = app.Services.CreateScope();
-    var seeder = scope.ServiceProvider.GetRequiredService<Ecommerce.Application.Catalog.ICatalogSeeder>();
-    var clear = args.Contains("--seed-clear");
-    var res = await seeder.SeedAsync(clearExisting: clear);
-    Console.WriteLine($"[CatalogSeeder] Finished: {res.Message} (Categories: {res.CategoriesCount}, Products: {res.ProductsCount})");
+
+    if (hasMigrate)
+    {
+        Console.WriteLine("[Database] Applying pending EF Core migrations...");
+        var migrator = scope.ServiceProvider.GetRequiredService<Ecommerce.Application.Common.IDatabaseMigrator>();
+        await migrator.MigrateAsync();
+        Console.WriteLine("[Database] Migrations applied successfully.");
+    }
+
+    if (hasSeed || hasSeedClear)
+    {
+        Console.WriteLine("[CatalogSeeder] Seeding catalog data with Bogus...");
+        var seeder = scope.ServiceProvider.GetRequiredService<Ecommerce.Application.Catalog.ICatalogSeeder>();
+        var res = await seeder.SeedAsync(clearExisting: hasSeedClear);
+        Console.WriteLine($"[CatalogSeeder] Finished: {res.Message} (Categories: {res.CategoriesCount}, Products: {res.ProductsCount})");
+    }
+
     return;
 }
 

@@ -20,9 +20,30 @@ internal sealed class CatalogSeeder(
     {
         if (clearExisting)
         {
-            logger.LogInformation("Clearing existing products and categories...");
-            context.Products.RemoveRange(context.Products);
-            context.Categories.RemoveRange(context.Categories);
+            logger.LogInformation("Clearing existing unreferenced products and categories...");
+            var referencedProductIds = await context.OrderItems
+                .Select(oi => oi.ProductId)
+                .Distinct()
+                .ToListAsync(ct);
+
+            var unreferencedProducts = await context.Products
+                .Where(p => !referencedProductIds.Contains(p.Id))
+                .ToListAsync(ct);
+
+            context.Products.RemoveRange(unreferencedProducts);
+            await unitOfWork.SaveChangesAsync(ct);
+
+            var referencedCategoryIds = await context.Products
+                .Where(p => p.CategoryId.HasValue)
+                .Select(p => p.CategoryId!.Value)
+                .Distinct()
+                .ToListAsync(ct);
+
+            var unreferencedCategories = await context.Categories
+                .Where(c => !referencedCategoryIds.Contains(c.Id))
+                .ToListAsync(ct);
+
+            context.Categories.RemoveRange(unreferencedCategories);
             await unitOfWork.SaveChangesAsync(ct);
         }
 

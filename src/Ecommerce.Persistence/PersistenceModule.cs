@@ -27,6 +27,7 @@ public static class PersistenceModule
         services.AddScoped<ICheckoutRepository, CheckoutRepository>();
         services.AddScoped<IProductImageRepository, ProductImageRepository>();
         services.AddScoped<IPaymentRepository, PaymentRepository>();
+        services.AddScoped<Ecommerce.Application.Common.IDatabaseMigrator, Ecommerce.Persistence.Common.DatabaseMigrator>();
         services.AddScoped<Ecommerce.Application.Catalog.ICatalogSeeder, Ecommerce.Persistence.Catalog.CatalogSeeder>();
 
         services.Configure<MidtransOptions>(configuration.GetSection("Midtrans"));
