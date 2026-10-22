@@ -1,10 +1,13 @@
 using Ecommerce.Application.Catalog;
+using Ecommerce.Persistence;
+using Microsoft.Extensions.Hosting;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Ecommerce.Tests;
 
-// The API host runs in Development under WebApplicationFactory, so the startup
-// seeder has already filled the in-memory database by the time a client is created.
+// WebApplicationFactory hosts Program with the Development environment, so the
+// startup seeder has already run by the time the host is built.
 public sealed class CatalogSeederTests : IClassFixture<CustomWebApplicationFactory>
 {
     private readonly CustomWebApplicationFactory _factory;
@@ -17,22 +20,26 @@ public sealed class CatalogSeederTests : IClassFixture<CustomWebApplicationFacto
     [Fact]
     public async Task DevelopmentHost_SeedsDummyCatalogOnStartup()
     {
-        using var scope = _factory.Services.CreateScope();
-        var result = await scope.ServiceProvider.GetRequiredService<ICatalogSeeder>().SeedAsync();
+        Assert.Equal("Development", _factory.Services.GetRequiredService<IHostEnvironment>().EnvironmentName);
 
-        Assert.True(result.Categories > 0);
-        Assert.True(result.Products > 0);
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<DatabaseContext>();
+
+        Assert.True(await db.Categories.AnyAsync());
+        Assert.True(await db.Products.AnyAsync());
     }
 
     [Fact]
-    public async Task SeedAsync_IsIdempotent_SecondRunReturnsSameCounts()
+    public async Task SeedAsync_IsIdempotent()
     {
         using var scope = _factory.Services.CreateScope();
         var seeder = scope.ServiceProvider.GetRequiredService<ICatalogSeeder>();
 
-        var first = await seeder.SeedAsync();
-        var second = await seeder.SeedAsync();
+        var before = await seeder.SeedAsync();
+        var after = await seeder.SeedAsync();
 
-        Assert.Equal(first, second);
+        Assert.Equal(before, after);
+        Assert.True(before.Categories > 0);
+        Assert.True(before.Products > 0);
     }
 }

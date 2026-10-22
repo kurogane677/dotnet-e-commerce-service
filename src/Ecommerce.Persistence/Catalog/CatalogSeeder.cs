@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Ecommerce.Application.Catalog;
 using Ecommerce.Domain.Entities.Product;
 using Microsoft.EntityFrameworkCore;
@@ -10,11 +11,17 @@ namespace Ecommerce.Persistence.Catalog;
 /// </summary>
 internal sealed class CatalogSeeder(DatabaseContext context) : ICatalogSeeder
 {
-    public const int DefaultCategoryCount = 12;
-    public const int DefaultProductCount = 60;
+    private const int DefaultCategoryCount = 12;
+    private const int DefaultProductCount = 60;
 
     public async Task<CatalogSeedResult> SeedAsync(CancellationToken ct = default)
     {
+        // Dev databases may not be migrated yet; in-memory test databases are created by the host.
+        if (context.Database.IsRelational())
+        {
+            await context.Database.MigrateAsync(ct);
+        }
+
         if (await context.Categories.AnyAsync(ct) || await context.Products.AnyAsync(ct))
         {
             return new CatalogSeedResult(
@@ -69,7 +76,7 @@ internal sealed class CatalogSeeder(DatabaseContext context) : ICatalogSeeder
                 Sku = $"PRD-{Guid.NewGuid():N}"[..24],
                 StockQty = Faker.RandomNumber.Next(0, 500),
                 IsActive = Faker.RandomNumber.Next(0, 10) > 1,
-                AttributesJson = System.Text.Json.JsonSerializer.Serialize(new
+                AttributesJson = JsonSerializer.Serialize(new
                 {
                     color = Faker.Lorem.Words(1).First(),
                     material = Faker.Lorem.Words(1).First(),
