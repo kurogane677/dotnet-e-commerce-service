@@ -1,4 +1,5 @@
 using System.Text;
+using Ecommerce.Application.Catalog;
 using Ecommerce.Bootstrapper;
 using Ecommerce.Common;
 using Ecommerce.Common.Interceptors;
@@ -74,6 +75,13 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
+
+// Dummy catalog data for local development and test runs only; never runs in Staging/Production.
+if (app.Environment.IsDevelopment())
+{
+    using var scope = app.Services.CreateScope();
+    await scope.ServiceProvider.GetRequiredService<ICatalogSeeder>().SeedAsync();
+}
 
 // Global Exception Handler Middleware
 app.UseMiddleware<ExceptionHandler>();

@@ -1,6 +1,8 @@
+using Ecommerce.Application.Catalog;
 using Ecommerce.Application.Common.Payment;
 using Ecommerce.Application.Common.Storage;
 using Ecommerce.Application.Repositories;
+using Ecommerce.Persistence.Catalog;
 using Ecommerce.Persistence.Payment;
 using Ecommerce.Persistence.Repositories;
 using Ecommerce.Persistence.Repositories.Catalog;
@@ -27,6 +29,7 @@ public static class PersistenceModule
         services.AddScoped<ICheckoutRepository, CheckoutRepository>();
         services.AddScoped<IProductImageRepository, ProductImageRepository>();
         services.AddScoped<IPaymentRepository, PaymentRepository>();
+        services.AddScoped<ICatalogSeeder, CatalogSeeder>();
 
         services.Configure<MidtransOptions>(configuration.GetSection("Midtrans"));
         var midtransConfig = configuration.GetSection("Midtrans").Get<MidtransOptions>();
