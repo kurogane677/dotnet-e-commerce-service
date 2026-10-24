@@ -25,8 +25,8 @@ Read‑only endpoints exposing system data for authorized callers.
 The `/tiers` endpoint returns only records where `master.membership_tiers.is_active = true`, ordered by `rank` ascending. `isActive` remains included in response.
 
 ## Authorization
-- Membership tier list: `[Authorize]` – any authenticated user.
-- Membership record list: `[Authorize]` – any authenticated user.
+- Membership record list (`/membership/all`): `[Authorize(Policy = "AdminOnly")]` – admin role required; exposes records across users.
+- Membership tier list (`/membership/tiers`): `[Authorize]` – any authenticated user; only active tiers returned.
 - User list: `[Authorize(Policy = "AdminOnly")]` – admin role required.
 
 ## Rate limiting

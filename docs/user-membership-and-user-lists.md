@@ -2,12 +2,14 @@
 
 ## Endpoints
 
-- `GET /api/user/membership/all` — authenticated users; returns all memberships.
+- `GET /api/user/membership/all` — `AdminOnly`; returns all users' membership records.
+- `GET /api/user/membership/tiers` — authenticated users; returns active membership tiers for client display.
 - `GET /api/user/current/all` — `AdminOnly`; returns all users without password fields.
 
 ## Authorization
 
-- Membership list requires `[Authorize]`.
+- Membership record list (`/membership/all`) requires `[Authorize(Policy = "AdminOnly")]`; it exposes records across users.
+- Membership tier list (`/membership/tiers`) requires `[Authorize]` and returns active tiers only.
 - User list requires `[Authorize(Policy = "AdminOnly")]`.
 
 ## Database
