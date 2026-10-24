@@ -5,11 +5,28 @@ Read‑only endpoints exposing system data for authorized callers.
 
 | Method | Path | Auth | Request | Response |
 |--------|------|------|---------|----------|
-| GET | `/api/user/membership/all` | `Bearer` token | – | `MembershipResponse[]` (list of all memberships) |
-| GET | `/api/user/current/all` | `Bearer` token + `AdminOnly` policy | – | `UserProfileResponse[]` (list of all user profiles, password omitted) |
+| GET | `/api/user/membership/tiers` | `Bearer` token | – | Active `MembershipTierResponse[]` for client membership listing |
+| GET | `/api/user/membership/all` | `Bearer` token | – | `MembershipResponse[]` (all user membership records) |
+| GET | `/api/user/current/all` | `Bearer` token + `AdminOnly` policy | – | `UserProfileResponse[]` (all user profiles; password omitted) |
+
+### MembershipTierResponse
+```json
+{
+  "id": "guid",
+  "name": "Gold",
+  "description": "string",
+  "rank": 2,
+  "monthlyPrice": 0.0,
+  "benefitsJson": "string",
+  "isActive": true
+}
+```
+
+The `/tiers` endpoint returns only records where `master.membership_tiers.is_active = true`, ordered by `rank` ascending. `isActive` remains included in response.
 
 ## Authorization
-- Membership list: `[Authorize]` – any authenticated user.
+- Membership tier list: `[Authorize]` – any authenticated user.
+- Membership record list: `[Authorize]` – any authenticated user.
 - User list: `[Authorize(Policy = "AdminOnly")]` – admin role required.
 
 ## Rate limiting

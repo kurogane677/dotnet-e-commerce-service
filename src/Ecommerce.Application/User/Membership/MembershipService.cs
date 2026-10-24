@@ -14,6 +14,11 @@ internal sealed class MembershipService(IMembershipRepository repository, IUnitO
         var memberships = await repository.ListAsync(ct);
         return memberships.Select(Map).ToList();
     }
+    public async Task<IReadOnlyList<MembershipTierResponse>> GetActiveTiersAsync(CancellationToken ct = default)
+    {
+        var tiers = await repository.ListActiveTiersAsync(ct);
+        return tiers.Select(x => new MembershipTierResponse(x.Id, x.Name, x.Description, x.Rank, x.MonthlyPrice, x.BenefitsJson, x.IsActive)).ToList();
+    }
     public async Task<MembershipResponse> ActivateAsync(Guid userId, ActivateMembershipRequest request, CancellationToken ct = default)
     {
         var tier = await repository.GetTierAsync(request.TierId, ct) ?? throw new KeyNotFoundException("Membership tier not found");
