@@ -4,6 +4,11 @@ namespace Ecommerce.Application.Profile;
 internal sealed class UserProfileService(IUserProfileRepository repository, IUnitOfWork unitOfWork) : IUserProfileService
 {
     public async Task<UserProfileResponse> GetAsync(Guid userId, CancellationToken ct = default) => Map(await repository.FindAsync(userId, ct) ?? throw new KeyNotFoundException("User not found"));
+    public async Task<IReadOnlyList<UserProfileResponse>> GetAllAsync(CancellationToken ct = default)
+    {
+        var users = await repository.ListAsync(ct);
+        return users.Select(Map).ToList();
+    }
     public async Task<UserProfileResponse> UpdateAsync(Guid userId, UpdateProfileRequest request, CancellationToken ct = default)
     {
         var user = await repository.FindAsync(userId, ct) ?? throw new KeyNotFoundException("User not found");
