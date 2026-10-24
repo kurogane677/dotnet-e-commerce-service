@@ -7,7 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 namespace Ecommerce.Api.Controllers;
 [Route("api/[controller]"), ApiController]
-[EnableRateLimiting("auth")]
+[EnableRateLimiting("perEndpoint")]
 public sealed class AuthController(IAuthService service) : ControllerBase
 {
     [HttpPost("register")] public async Task<IActionResult> Register(RegisterRequest request, CancellationToken ct) => Ok(await service.RegisterAsync(request, ct));

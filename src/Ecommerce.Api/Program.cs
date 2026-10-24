@@ -77,12 +77,30 @@ builder.Services.AddAuthorization(options =>
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddFixedWindowLimiter("auth", opt =>
-    {
-        opt.PermitLimit = 10;
-        opt.Window = TimeSpan.FromMinutes(1);
-        opt.QueueLimit = 0;
-    });
+
+    // Global 10 requests per second
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: "global",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromSeconds(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+
+    // Per endpoint: 5 requests per second, partitioned by HTTP method and route.
+    options.AddPolicy("perEndpoint", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"{context.Request.Method}:{context.Request.Path}",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromSeconds(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
 });
 
 // 5. OpenAPI & Scalar API Documentation
@@ -97,8 +115,9 @@ if (app.Environment.IsDevelopment())
     await scope.ServiceProvider.GetRequiredService<ICatalogSeeder>().SeedAsync();
 }
 
-// Security & Exception Middleware (OWASP A05: Security Misconfiguration)
+// Security, STRIDE telemetry, and exception middleware.
 app.UseMiddleware<SecurityHeadersMiddleware>();
+app.UseMiddleware<ThreatMitigationMiddleware>();
 app.UseMiddleware<ExceptionHandler>();
 
 app.UseRateLimiter();
