@@ -6,7 +6,9 @@ using Ecommerce.Common.Interceptors;
 using Ecommerce.Common.Middlewares;
 using Ecommerce.Common.Utilities;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
 
@@ -71,7 +73,37 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("Authenticated", policy => policy.RequireAuthenticatedUser());
 });
 
-// 4. OpenAPI & Scalar API Documentation
+// 4. Rate Limiting (OWASP A04: Unrestricted Resource Consumption)
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    // Global 10 requests per second
+    options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: "global",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromSeconds(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+
+    // Per endpoint: 5 requests per second, partitioned by HTTP method and route.
+    options.AddPolicy("perEndpoint", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: $"{context.Request.Method}:{context.Request.Path}",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 5,
+                Window = TimeSpan.FromSeconds(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
+});
+
+// 5. OpenAPI & Scalar API Documentation
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
@@ -83,8 +115,12 @@ if (app.Environment.IsDevelopment())
     await scope.ServiceProvider.GetRequiredService<ICatalogSeeder>().SeedAsync();
 }
 
-// Global Exception Handler Middleware
+// Security, STRIDE telemetry, and exception middleware.
+app.UseMiddleware<SecurityHeadersMiddleware>();
+app.UseMiddleware<ThreatMitigationMiddleware>();
 app.UseMiddleware<ExceptionHandler>();
+
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
