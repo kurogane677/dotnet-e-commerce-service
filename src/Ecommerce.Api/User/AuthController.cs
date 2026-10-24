@@ -4,8 +4,10 @@ using Ecommerce.Application.Models.Requests;
 using Ecommerce.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 namespace Ecommerce.Api.Controllers;
 [Route("api/[controller]"), ApiController]
+[EnableRateLimiting("auth")]
 public sealed class AuthController(IAuthService service) : ControllerBase
 {
     [HttpPost("register")] public async Task<IActionResult> Register(RegisterRequest request, CancellationToken ct) => Ok(await service.RegisterAsync(request, ct));

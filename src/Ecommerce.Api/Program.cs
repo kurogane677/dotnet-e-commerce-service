@@ -6,7 +6,9 @@ using Ecommerce.Common.Interceptors;
 using Ecommerce.Common.Middlewares;
 using Ecommerce.Common.Utilities;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.IdentityModel.Tokens;
 using Scalar.AspNetCore;
 
@@ -71,7 +73,19 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy("Authenticated", policy => policy.RequireAuthenticatedUser());
 });
 
-// 4. OpenAPI & Scalar API Documentation
+// 4. Rate Limiting (OWASP A04: Unrestricted Resource Consumption)
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddFixedWindowLimiter("auth", opt =>
+    {
+        opt.PermitLimit = 10;
+        opt.Window = TimeSpan.FromMinutes(1);
+        opt.QueueLimit = 0;
+    });
+});
+
+// 5. OpenAPI & Scalar API Documentation
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
@@ -83,8 +97,11 @@ if (app.Environment.IsDevelopment())
     await scope.ServiceProvider.GetRequiredService<ICatalogSeeder>().SeedAsync();
 }
 
-// Global Exception Handler Middleware
+// Security & Exception Middleware (OWASP A05: Security Misconfiguration)
+app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseMiddleware<ExceptionHandler>();
+
+app.UseRateLimiter();
 
 app.UseAuthentication();
 app.UseAuthorization();
