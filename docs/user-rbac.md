@@ -33,6 +33,7 @@ JWT role claims use `ClaimTypes.Role`. ASP.NET Core `[Authorize(Roles = "...")]`
 | `GET /api/products` | 200 | 200 | 200 | 200 |
 | `POST/PUT/DELETE /api/categories` | 401 | 403 | 403 | allowed |
 | `POST/PUT/DELETE /api/products` | 401 | 403 | allowed | allowed |
+| `GET /api/user/roles` | 401 | 403 | 403 | allowed |
 | `POST /api/user/roles/users/{id}` | 401 | 403 | 403 | allowed |
 
 Read endpoints explicitly use `[AllowAnonymous]`. Mutation endpoints use `AdminOnly` or `SellerOrAdmin`; bare `[Authorize]` is not sufficient for mutations.
@@ -49,6 +50,25 @@ Authorization: Bearer <admin-access-token>
 The role service verifies:
 
 The role service validates the role parameter before trimming/normalizing it, then verifies actor authorization, target user, role existence, and duplicate assignments.
+
+Listing roles is restricted to administrators:
+
+```http
+GET /api/user/roles
+Authorization: Bearer <admin...ken>
+```
+
+Response:
+
+```json
+[
+  {
+    "id": "3fa85f64-5717-4562-b3fc-2c963f66afa6",
+    "name": "ADMIN",
+    "description": "Platform administrator"
+  }
+]
+```
 
 ## Catalog protection
 

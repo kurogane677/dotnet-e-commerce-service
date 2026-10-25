@@ -45,4 +45,25 @@ public partial class AuthIntegrationTests
         _client.DefaultRequestHeaders.Authorization = null;
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
+
+    [Fact]
+    public async Task GetRoles_WithoutToken_ShouldReturnUnauthorized()
+    {
+        var response = await _client.GetAsync("/api/user/roles");
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetRoles_AsNonAdmin_ShouldReturnForbidden()
+    {
+        var email = $"nonadmin-role-{Guid.NewGuid():N}@example.com";
+        await _client.PostAsJsonAsync("/api/auth/register", new RegisterRequest { fullName = "NonAdmin", username = $"nonadmin-{Guid.NewGuid():N}", email = email, password = "SecurePassword123!" });
+        var login = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest { email = email, password = "SecurePassword123!" });
+        using var json = JsonDocument.Parse(await login.Content.ReadAsStringAsync());
+        var token = json.RootElement.GetProperty("data").GetProperty("tokens").GetProperty("accessToken").GetString()!;
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var response = await _client.GetAsync("/api/user/roles");
+        _client.DefaultRequestHeaders.Authorization = null;
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
 }
