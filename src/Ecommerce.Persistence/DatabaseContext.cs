@@ -27,6 +27,7 @@ internal class DatabaseContext : DbContext
     public DbSet<Orders> Orders => Set<Orders>();
     public DbSet<OrderItems> OrderItems => Set<OrderItems>();
     public DbSet<Payments> Payments => Set<Payments>();
+    public DbSet<MembershipPayments> MembershipPayments => Set<MembershipPayments>();
     public DbSet<RefreshTokens> RefreshTokens => Set<RefreshTokens>();
     public DbSet<TokenBlackLists> TokenBlacklists => Set<TokenBlackLists>();
     public DbSet<ProductReviews> ProductReviews => Set<ProductReviews>();

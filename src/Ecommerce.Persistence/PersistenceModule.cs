@@ -18,7 +18,13 @@ public static class PersistenceModule
 {
     public static IServiceCollection AddPersistenceModule(this IServiceCollection services, IConfiguration configuration)
     {
-        var cs = configuration.GetConnectionString("DefaultConnection"); if (!services.Any(d => d.ServiceType == typeof(DbContextOptions<DatabaseContext>))) services.AddDbContext<DatabaseContext>(o => o.UseNpgsql(cs).UseSnakeCaseNamingConvention());
+        var cs = configuration.GetConnectionString("DefaultConnection");
+        if (!services.Any(d => d.ServiceType == typeof(DbContextOptions<DatabaseContext>)))
+        {
+            services.AddDbContext<DatabaseContext>(o => o.UseNpgsql(cs)
+                .UseSnakeCaseNamingConvention()
+                .ConfigureWarnings(w => w.Ignore(Microsoft.EntityFrameworkCore.Diagnostics.RelationalEventId.PendingModelChangesWarning)));
+        }
         services.AddScoped<IUnitOfWork, UnitOfWork>(); services.AddScoped<IAuthRepository, AuthRepository>();
         services.AddScoped<IRoleRepository, RoleRepository>();
         services.AddScoped<IUserProfileRepository, UserProfileRepository>();

@@ -476,6 +476,77 @@ namespace Ecommerce.Persistence.Migrations
                     b.ToTable("products", "master");
                 });
 
+            modelBuilder.Entity("Ecommerce.Domain.Entities.Transactions.MembershipPayments", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id")
+                        .HasDefaultValueSql("gen_random_uuid()");
+
+                    b.Property<decimal>("Amount")
+                        .HasColumnType("decimal(10,2)")
+                        .HasColumnName("amount");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at")
+                        .HasDefaultValueSql("CURRENT_TIMESTAMP");
+
+                    b.Property<string>("CreatedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("created_by");
+
+                    b.Property<Guid>("MembershipTierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("membership_tier_id");
+
+                    b.Property<string>("Method")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("method");
+
+                    b.Property<DateTime?>("PaidAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("paid_at");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("status");
+
+                    b.Property<string>("TransactionRef")
+                        .HasColumnType("text")
+                        .HasColumnName("transaction_ref");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<string>("UpdatedBy")
+                        .HasColumnType("text")
+                        .HasColumnName("updated_by");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_membership_payments");
+
+                    b.HasIndex("MembershipTierId")
+                        .HasDatabaseName("ix_membership_payments_membership_tier_id");
+
+                    b.HasIndex("Status")
+                        .HasDatabaseName("ix_membership_payments_status");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_membership_payments_user_id");
+
+                    b.ToTable("membership_payments", "transaction");
+                });
+
             modelBuilder.Entity("Ecommerce.Domain.Entities.Transactions.OrderItems", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1301,6 +1372,27 @@ namespace Ecommerce.Persistence.Migrations
                         .HasConstraintName("fk_products_categories_category_id");
 
                     b.Navigation("Category");
+                });
+
+            modelBuilder.Entity("Ecommerce.Domain.Entities.Transactions.MembershipPayments", b =>
+                {
+                    b.HasOne("Ecommerce.Domain.Entities.User.MembershipTiers", "MembershipTier")
+                        .WithMany()
+                        .HasForeignKey("MembershipTierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_membership_payments_membership_tiers_membership_tier_id");
+
+                    b.HasOne("Ecommerce.Domain.Entities.User.Users", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_membership_payments_users_user_id");
+
+                    b.Navigation("MembershipTier");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("Ecommerce.Domain.Entities.Transactions.OrderItems", b =>
