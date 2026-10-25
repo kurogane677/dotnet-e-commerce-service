@@ -13,4 +13,10 @@ internal sealed class RoleService(IRoleRepository roles, IUnitOfWork unitOfWork)
         if (!user.UserRoles.Any(x => x.RoleId == role.Id)) user.UserRoles.Add(new UserRoles { UserId = user.Id, RoleId = role.Id, Role = role });
         await unitOfWork.SaveChangesAsync(ct);
     }
+
+    public async Task<IReadOnlyList<RoleResponse>> GetAllAsync(CancellationToken ct = default)
+    {
+        var list = await roles.ListAsync(ct);
+        return list.Select(x => new RoleResponse(x.Id, x.Name, x.Description)).ToList();
+    }
 }

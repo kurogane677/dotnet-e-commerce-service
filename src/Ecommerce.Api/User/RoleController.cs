@@ -6,6 +6,9 @@ namespace Ecommerce.Api.Controllers;
 [ApiController, Route("api/user/roles"), Authorize(Policy = "AdminOnly")]
 public sealed class RoleController(IRoleService service) : ControllerBase
 {
+    [HttpGet]
+    public async Task<IActionResult> GetAll(CancellationToken ct) => Ok(await service.GetAllAsync(ct));
+
     [HttpPost("users/{userId:guid}")]
     public async Task<IActionResult> Assign(Guid userId, [FromQuery] string role, CancellationToken ct)
     {
