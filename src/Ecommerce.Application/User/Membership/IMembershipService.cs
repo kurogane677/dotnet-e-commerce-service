@@ -1,3 +1,4 @@
+using Ecommerce.Application.Payments;
 using Ecommerce.Application.Repositories;
 using Ecommerce.Domain.Entities.User;
 namespace Ecommerce.Application.Membership;
@@ -9,4 +10,7 @@ public interface IMembershipService
     Task<IReadOnlyList<MembershipTierResponse>> GetActiveTiersAsync(CancellationToken ct = default);
     Task<MembershipResponse> ActivateAsync(Guid userId, ActivateMembershipRequest request, CancellationToken ct = default);
     Task SuspendAsync(Guid userId, CancellationToken ct = default);
+
+    Task<MembershipPaymentResponse> InitiatePaymentAsync(Guid userId, ActivateMembershipRequest request, CancellationToken ct = default);
+    Task<bool> HandleWebhookNotificationAsync(MidtransNotificationDto notification, CancellationToken ct = default);
 }
