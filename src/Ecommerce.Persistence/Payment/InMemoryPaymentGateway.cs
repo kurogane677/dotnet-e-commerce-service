@@ -14,9 +14,17 @@ public sealed class InMemoryPaymentGateway : IPaymentGateway
     {
         CreatedTransactions[request.OrderId] = request;
         var token = $"snap-token-{Guid.NewGuid():N}";
-        var redirectUrl = $"https://app.sandbox.midtrans.com/snap/v2/vtweb/{token}";
+        var redirectUrl = GetRedirectUrl(token);
         return Task.FromResult(new PaymentTokenResult(token, redirectUrl));
     }
+
+    // Statuses a test sets up, keyed by order_id; unknown ones behave like Midtrans' 404
+    public ConcurrentDictionary<string, PaymentTransactionStatus> TransactionStatuses { get; } = new();
+
+    public Task<PaymentTransactionStatus?> GetTransactionStatusAsync(string orderId, CancellationToken ct = default) =>
+        Task.FromResult(TransactionStatuses.TryGetValue(orderId, out var status) ? status : null);
+
+    public string GetRedirectUrl(string snapToken) => $"https://app.sandbox.midtrans.com/snap/v4/redirection/{snapToken}";
 
     public bool VerifySignature(string orderId, string statusCode, string grossAmount, string signatureKey)
     {

@@ -12,5 +12,4 @@ public interface IMembershipService
     Task SuspendAsync(Guid userId, CancellationToken ct = default);
 
     Task<MembershipPaymentResponse> InitiatePaymentAsync(Guid userId, ActivateMembershipRequest request, CancellationToken ct = default);
-    Task<bool> HandleWebhookNotificationAsync(MidtransNotificationDto notification, CancellationToken ct = default);
 }

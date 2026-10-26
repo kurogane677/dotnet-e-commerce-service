@@ -45,7 +45,6 @@ public static class ApplicationModule
             sp.GetRequiredService<IPaymentRepository>(),
             sp.GetRequiredService<IUnitOfWork>(),
             sp.GetRequiredService<IPaymentGateway>(),
-            sp.GetRequiredService<IMembershipRepository>(),
             sp.GetServices<IPaymentWebhookHandler>()));
         services.AddAutoMapper(cfg => cfg.AddProfile<AuthMapper>());
         return services;
