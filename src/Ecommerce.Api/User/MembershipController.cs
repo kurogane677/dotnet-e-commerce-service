@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 namespace Ecommerce.Api.Controllers;
 [ApiController, Route("api/user/membership")]
-public sealed class MembershipController(IMembershipService service) : ControllerBase
+public sealed class MembershipController(IMembershipService service, IPaymentService paymentService) : ControllerBase
 {
     private Guid UserId => Guid.Parse(User.FindFirst(ClaimTypes.NameIdentifier)?.Value ?? User.FindFirst("sub")?.Value ?? throw new UnauthorizedAccessException());
 
@@ -42,7 +42,8 @@ public sealed class MembershipController(IMembershipService service) : Controlle
     [AllowAnonymous]
     public async Task<IActionResult> Webhook([FromBody] MidtransNotificationDto notification, CancellationToken ct)
     {
-        await service.HandleWebhookNotificationAsync(notification, ct);
+        // Older notification URL; same verification and handlers as /api/payments/midtrans/webhook
+        await paymentService.HandleWebhookNotificationAsync(notification, ct);
         return Ok(new { message = "Membership webhook processed successfully" });
     }
 

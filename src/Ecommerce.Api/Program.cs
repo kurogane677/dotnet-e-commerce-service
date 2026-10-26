@@ -103,7 +103,23 @@ builder.Services.AddRateLimiter(options =>
             }));
 });
 
-// 5. OpenAPI & Scalar API Documentation
+// 5. CORS for browser clients on another origin (e.g. the storefront). Origins come from
+// Cors:AllowedOrigins, a comma-separated list (env: Cors__AllowedOrigins). None configured = no
+// cross-origin access, which is fine behind a same-origin proxy such as the Vite dev server.
+// Auth is a bearer token, so no credentials (cookies) are allowed.
+var corsOrigins = (builder.Configuration["Cors:AllowedOrigins"] ?? string.Empty)
+    .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+    .Select(origin => origin.TrimEnd('/'))
+    .ToArray();
+builder.Services.AddCors(options => options.AddDefaultPolicy(policy => policy
+    .WithOrigins(corsOrigins)
+    .WithMethods("GET", "POST", "PUT", "DELETE")
+    .WithHeaders("Authorization", "Content-Type", "Idempotency-Key", "X-Device-Name")
+    // Clients back off on 429 using Retry-After
+    .WithExposedHeaders("Retry-After")
+    .SetPreflightMaxAge(TimeSpan.FromHours(1))));
+
+// 6. OpenAPI & Scalar API Documentation
 builder.Services.AddOpenApi();
 
 var app = builder.Build();
@@ -119,6 +135,10 @@ if (app.Environment.IsDevelopment())
 app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseMiddleware<ThreatMitigationMiddleware>();
 app.UseMiddleware<ExceptionHandler>();
+
+// Before the rate limiter: preflights are answered here without using up the request budget, and
+// 429s still carry the CORS headers the browser needs to read them
+app.UseCors();
 
 app.UseRateLimiter();
 

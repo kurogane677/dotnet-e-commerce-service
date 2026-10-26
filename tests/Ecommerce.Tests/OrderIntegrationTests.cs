@@ -3,7 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Ecommerce.Application.Order;
-using Ecommerce.Common.Responses;
+using Ecommerce.Domain.Entities.Product;
 using Ecommerce.Domain.Entities.Transactions;
 using Ecommerce.Domain.Entities.User;
 using Ecommerce.Domain.Entities.Product;

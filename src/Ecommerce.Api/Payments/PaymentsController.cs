@@ -38,24 +38,23 @@ public class PaymentsController(IPaymentService paymentService) : ControllerBase
         [FromBody] MidtransNotificationDto notification,
         CancellationToken ct)
     {
-        await paymentService.HandleWebhookNotificationAsync(notification, ct);
-        return Ok(new { message = "Webhook processed successfully" });
+        var handled = await paymentService.HandleWebhookNotificationAsync(notification, ct);
+        // 200 either way: Midtrans retries anything else, and an unknown order_id won't become known
+        return Ok(new { message = handled ? "Webhook processed successfully" : "No order or membership payment matches this order_id" });
     }
 
     [HttpGet("api/payments/callback")]
     [AllowAnonymous]
     public async Task<IActionResult> HandleMidtransCallback(
         [FromQuery(Name = "order_id")] string orderId,
-        [FromQuery(Name = "status_code")] string statusCode,
-        [FromQuery(Name = "transaction_status")] string transactionStatus,
         CancellationToken ct)
     {
-        await paymentService.HandleCallbackNotificationAsync(Guid.Parse(orderId), statusCode, transactionStatus, ct);
+        // status_code and transaction_status in the redirect are ignored: Midtrans is asked instead
+        var transactionStatus = await paymentService.HandleCallbackNotificationAsync(orderId, ct);
         return Ok(new
         {
             message = "Midtrans frontend redirect callback received",
             orderId,
-            statusCode,
             transactionStatus
         });
     }
