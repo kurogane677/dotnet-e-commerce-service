@@ -856,15 +856,27 @@ namespace Ecommerce.Persistence.Migrations
                     b.HasData(
                         new
                         {
+                            Id = new Guid("f0c8a0a0-0a00-4a00-8a00-000000000000"),
+                            BenefitsJson = "{\"discountPercent\":0}",
+                            CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
+                            CreatedBy = "SYSTEM",
+                            Description = "Free membership",
+                            IsActive = true,
+                            MonthlyPrice = 0m,
+                            Name = "BRONZE",
+                            Rank = 1
+                        },
+                        new
+                        {
                             Id = new Guid("f1c8a1a1-1a11-4a11-8a11-111111111111"),
                             BenefitsJson = "{\"discountPercent\":0}",
                             CreatedAt = new DateTime(2026, 1, 1, 0, 0, 0, 0, DateTimeKind.Utc),
                             CreatedBy = "SYSTEM",
                             Description = "Entry membership",
                             IsActive = true,
-                            MonthlyPrice = 0m,
+                            MonthlyPrice = 10_000m,
                             Name = "SILVER",
-                            Rank = 1
+                            Rank = 2
                         },
                         new
                         {
@@ -874,9 +886,9 @@ namespace Ecommerce.Persistence.Migrations
                             CreatedBy = "SYSTEM",
                             Description = "Gold membership",
                             IsActive = true,
-                            MonthlyPrice = 9.99m,
+                            MonthlyPrice = 25_000m,
                             Name = "GOLD",
-                            Rank = 2
+                            Rank = 3
                         },
                         new
                         {
@@ -886,9 +898,9 @@ namespace Ecommerce.Persistence.Migrations
                             CreatedBy = "SYSTEM",
                             Description = "Premium membership",
                             IsActive = true,
-                            MonthlyPrice = 19.99m,
+                            MonthlyPrice = 50_000m,
                             Name = "PLATINUM",
-                            Rank = 3
+                            Rank = 4
                         });
                 });
 
