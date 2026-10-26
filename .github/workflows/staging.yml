@@ -46,11 +46,11 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - name: Test
-        # Left out until fixed: Order/Checkout integration tests use the real database from
-        # appsettings.json, and Auth/Cart ones trip the server-wide rate limiter (429)
+        # Left out until they move to CustomWebApplicationFactory: Order/Checkout integration tests
+        # use the real database from appsettings.json
         run: >
           dotnet test tests/Ecommerce.Tests --configuration Release
-          --filter "FullyQualifiedName!~OrderIntegrationTests&FullyQualifiedName!~CheckoutIntegrationTests&FullyQualifiedName!~AuthIntegrationTests&FullyQualifiedName!~CartIntegrationTests"
+          --filter "FullyQualifiedName!~OrderIntegrationTests&FullyQualifiedName!~CheckoutIntegrationTests"
 
   build:
     needs: test

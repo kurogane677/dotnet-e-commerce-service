@@ -74,29 +74,34 @@ builder.Services.AddAuthorization(options =>
 });
 
 // 4. Rate Limiting (OWASP A04: Unrestricted Resource Consumption)
+// Limits per second; configurable so the integration tests, which fire requests in parallel
+// against one in-memory server, aren't throttled (RateLimiting__GlobalPerSecond, ...PerEndpointPerSecond)
+var globalPerSecond = builder.Configuration.GetValue("RateLimiting:GlobalPerSecond", 10);
+var perEndpointPerSecond = builder.Configuration.GetValue("RateLimiting:PerEndpointPerSecond", 5);
+
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
-    // Global 10 requests per second
+    // Global requests per second (10 by default)
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: "global",
             factory: _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = 10,
+                PermitLimit = globalPerSecond,
                 Window = TimeSpan.FromSeconds(1),
                 QueueLimit = 0,
                 AutoReplenishment = true
             }));
 
-    // Per endpoint: 5 requests per second, partitioned by HTTP method and route.
+    // Per endpoint requests per second (5 by default), partitioned by HTTP method and route.
     options.AddPolicy("perEndpoint", context =>
         RateLimitPartition.GetFixedWindowLimiter(
             partitionKey: $"{context.Request.Method}:{context.Request.Path}",
             factory: _ => new FixedWindowRateLimiterOptions
             {
-                PermitLimit = 5,
+                PermitLimit = perEndpointPerSecond,
                 Window = TimeSpan.FromSeconds(1),
                 QueueLimit = 0,
                 AutoReplenishment = true

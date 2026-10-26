@@ -10,6 +10,7 @@ using Ecommerce.Persistence.Repositories.Catalog;
 using Ecommerce.Persistence.Repositories.Cart;
 using Ecommerce.Persistence.Repositories.Checkout;
 using Ecommerce.Persistence.Repositories.Payment;
+using Ecommerce.Persistence.Seeders;
 using Ecommerce.Persistence.Storage;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -38,6 +39,7 @@ public static class PersistenceModule
         services.AddScoped<IProductImageRepository, ProductImageRepository>();
         services.AddScoped<IPaymentRepository, PaymentRepository>();
         services.AddScoped<ICatalogSeeder, CatalogSeeder>();
+        services.AddHostedService<AccountSeeder>();
 
         services.Configure<MidtransOptions>(configuration.GetSection("Midtrans"));
         var midtransConfig = configuration.GetSection("Midtrans").Get<MidtransOptions>();

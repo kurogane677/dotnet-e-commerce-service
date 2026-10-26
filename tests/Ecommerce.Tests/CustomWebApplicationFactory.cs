@@ -14,6 +14,9 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
     {
         // Tests never call Midtrans: without a server key the in-memory gateway is registered
         builder.UseSetting("Midtrans:ServerKey", "");
+        // Test classes run in parallel against one server; the production limits would throttle them
+        builder.UseSetting("RateLimiting:GlobalPerSecond", "10000");
+        builder.UseSetting("RateLimiting:PerEndpointPerSecond", "10000");
 
         builder.ConfigureServices(services =>
         {

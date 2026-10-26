@@ -26,6 +26,14 @@ x-app-env: &app-env
   CloudflareR2__BucketName: ${R2_BUCKET_NAME:-}
   CloudflareR2__PublicBaseUrl: ${R2_PUBLIC_BASE_URL:-}
   Cors__AllowedOrigins: ${CORS_ALLOWED_ORIGINS:-}
+  AdminSeed__FullName: ${ADMIN_SEED_FULL_NAME:-}
+  AdminSeed__Username: ${ADMIN_SEED_USERNAME:-}
+  AdminSeed__Email: ${ADMIN_SEED_EMAIL:-}
+  AdminSeed__Password: ${ADMIN_SEED_PASSWORD:-}
+  SellerSeed__FullName: ${SELLER_SEED_FULL_NAME:-}
+  SellerSeed__Username: ${SELLER_SEED_USERNAME:-}
+  SellerSeed__Email: ${SELLER_SEED_EMAIL:-}
+  SellerSeed__Password: ${SELLER_SEED_PASSWORD:-}
 
 services:
   db:
