@@ -22,7 +22,8 @@ public sealed class CloudflareR2StorageService : IStorageService
             var config = new AmazonS3Config
             {
                 ServiceURL = $"https://{_options.AccountId}.r2.cloudflarestorage.com",
-                ForcePathStyle = true
+                ForcePathStyle = true,
+                AuthenticationRegion = string.IsNullOrWhiteSpace(_options.Region) ? "auto" : _options.Region
             };
             _s3Client = new AmazonS3Client(_options.AccessKeyId, _options.SecretAccessKey, config);
         }

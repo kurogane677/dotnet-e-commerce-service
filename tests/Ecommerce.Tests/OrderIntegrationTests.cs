@@ -3,8 +3,10 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using Ecommerce.Application.Order;
+using Ecommerce.Common.Responses;
 using Ecommerce.Domain.Entities.Transactions;
 using Ecommerce.Domain.Entities.User;
+using Ecommerce.Domain.Entities.Product;
 using Ecommerce.Persistence;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -147,7 +149,8 @@ public class OrderIntegrationTests : IClassFixture<WebApplicationFactory<Program
         var response = await client1.GetAsync("/api/orders");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        var orders = await response.Content.ReadFromJsonAsync<List<OrderResponse>>();
+        var result = await response.Content.ReadFromJsonAsync<BaseResponse<List<OrderResponse>>>();
+        var orders = result?.data;
         Assert.NotNull(orders);
         Assert.Contains(orders, o => o.Id == order1.Id);
         Assert.DoesNotContain(orders, o => o.Id == order2.Id);
@@ -171,7 +174,8 @@ public class OrderIntegrationTests : IClassFixture<WebApplicationFactory<Program
         var response = await client.GetAsync("/api/orders?status=PAID");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        var orders = await response.Content.ReadFromJsonAsync<List<OrderResponse>>();
+        var result = await response.Content.ReadFromJsonAsync<BaseResponse<List<OrderResponse>>>();
+        var orders = result?.data;
         Assert.NotNull(orders);
         Assert.Contains(orders, o => o.Id == paidOrder.Id);
         Assert.DoesNotContain(orders, o => o.Id == pendingOrder.Id);
@@ -186,7 +190,8 @@ public class OrderIntegrationTests : IClassFixture<WebApplicationFactory<Program
         var response = await client.GetAsync($"/api/orders/{order.Id}");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        var orderRes = await response.Content.ReadFromJsonAsync<OrderResponse>();
+        var result = await response.Content.ReadFromJsonAsync<BaseResponse<OrderResponse>>();
+        var orderRes = result?.data;
         Assert.NotNull(orderRes);
         Assert.Equal(order.Id, orderRes.Id);
         Assert.Equal("PENDING", orderRes.Status);
@@ -215,7 +220,8 @@ public class OrderIntegrationTests : IClassFixture<WebApplicationFactory<Program
         var response = await adminClient.GetAsync($"/api/orders/{order1.Id}");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        var orderRes = await response.Content.ReadFromJsonAsync<OrderResponse>();
+        var result = await response.Content.ReadFromJsonAsync<BaseResponse<OrderResponse>>();
+        var orderRes = result?.data;
         Assert.NotNull(orderRes);
         Assert.Equal(order1.Id, orderRes.Id);
     }
@@ -249,7 +255,8 @@ public class OrderIntegrationTests : IClassFixture<WebApplicationFactory<Program
         var response = await adminClient.GetAsync("/api/orders/all");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        var orders = await response.Content.ReadFromJsonAsync<List<OrderResponse>>();
+        var result = await response.Content.ReadFromJsonAsync<BaseResponse<List<OrderResponse>>>();
+        var orders = result?.data;
         Assert.NotNull(orders);
         Assert.Contains(orders, o => o.Id == order1.Id);
         Assert.Contains(orders, o => o.Id == order2.Id);
@@ -267,7 +274,8 @@ public class OrderIntegrationTests : IClassFixture<WebApplicationFactory<Program
         var response = await adminClient.GetAsync("/api/orders/all?status=CANCELLED");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        var orders = await response.Content.ReadFromJsonAsync<List<OrderResponse>>();
+        var result = await response.Content.ReadFromJsonAsync<BaseResponse<List<OrderResponse>>>();
+        var orders = result?.data;
         Assert.NotNull(orders);
         Assert.Contains(orders, o => o.Id == cancelledOrder.Id);
         Assert.DoesNotContain(orders, o => o.Id == pendingOrder.Id);
