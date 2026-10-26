@@ -3,6 +3,7 @@ using Ecommerce.Application.Common.Payment;
 using Ecommerce.Application.Common.Storage;
 using Ecommerce.Application.Repositories;
 using Ecommerce.Persistence.Catalog;
+using Ecommerce.Persistence.Order;
 using Ecommerce.Persistence.Payment;
 using Ecommerce.Persistence.Repositories;
 using Ecommerce.Persistence.Repositories.Catalog;
@@ -33,6 +34,7 @@ public static class PersistenceModule
         services.AddScoped<ICatalogRepository, CatalogRepository>();
         services.AddScoped<ICartRepository, CartRepository>();
         services.AddScoped<ICheckoutRepository, CheckoutRepository>();
+        services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<IProductImageRepository, ProductImageRepository>();
         services.AddScoped<IPaymentRepository, PaymentRepository>();
         services.AddScoped<ICatalogSeeder, CatalogSeeder>();
