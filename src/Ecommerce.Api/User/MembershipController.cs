@@ -25,6 +25,18 @@ public sealed class MembershipController(IMembershipService service) : Controlle
     public async Task<IActionResult> InitiatePayment([FromBody] ActivateMembershipRequest request, CancellationToken ct) =>
         Ok(await service.InitiatePaymentAsync(UserId, request, ct));
 
+    [HttpPost("recurring"), Authorize]
+    public async Task<IActionResult> InitiateRecurringPayment([FromBody] ActivateMembershipRequest request, CancellationToken ct)
+    {
+        var current = await service.GetCurrentAsync(UserId, ct);
+        if (current is null)
+        {
+            return BadRequest(new { message = "No active membership found to renew" });
+        }
+
+        return Ok(await service.InitiatePaymentAsync(UserId, request, ct));
+    }
+
     [HttpPost("webhook")]
     [HttpPost("midtrans/webhook")]
     [AllowAnonymous]
