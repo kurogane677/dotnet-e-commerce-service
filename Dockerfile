@@ -6,7 +6,7 @@
 # setting (connection string, JWT key, Midtrans, R2) comes from environment variables.
 
 FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
-ARG BUILD_CONFIGURATION=Release
+ARG BUILD_CONFIGURATION=Staging
 WORKDIR /src
 # Project files first so the restore layer is cached until dependencies change
 COPY ["src/Ecommerce.Domain/Ecommerce.Domain.csproj", "src/Ecommerce.Domain/"]
@@ -46,8 +46,8 @@ ENTRYPOINT ["./efbundle"]
 
 FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
 WORKDIR /app
-ENV ASPNETCORE_HTTP_PORTS=8080
-EXPOSE 8080
+ENV ASPNETCORE_HTTP_PORTS=5274
+EXPOSE 5274
 COPY --from=publish /app/publish .
 USER $APP_UID
 ENTRYPOINT ["dotnet", "Ecommerce.Api.dll"]
