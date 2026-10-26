@@ -10,7 +10,8 @@ namespace Ecommerce.Application.Payments;
 internal sealed class PaymentService(
     IPaymentRepository paymentRepository,
     IUnitOfWork unitOfWork,
-    IPaymentGateway paymentGateway) : IPaymentService
+    IPaymentGateway paymentGateway,
+    IEnumerable<IPaymentWebhookHandler> webhookHandlers) : IPaymentService
 {
     public async Task<PaymentResponse> InitiateOrderPaymentAsync(
         Guid actorId,
@@ -144,101 +145,14 @@ internal sealed class PaymentService(
             throw new UnauthorizedAccessException("Invalid Midtrans webhook signature.");
         }
 
-        if (!Guid.TryParse(notification.OrderId, out var orderId))
+        foreach (var handler in webhookHandlers)
         {
-            throw new ArgumentException("Invalid orderId format in webhook");
-        }
-
-        var order = await paymentRepository.FindOrderWithDetailsAsync(orderId, ct);
-        if (order == null)
-        {
-            throw new KeyNotFoundException($"Order with id {orderId} not found");
-        }
-
-        var payment = await paymentRepository.FindPaymentByOrderIdAsync(orderId, ct);
-        if (payment == null)
-        {
-            payment = new PaymentEntity
+            if (await handler.CanHandleAsync(notification, ct))
             {
-                Id = Guid.NewGuid(),
-                OrderId = order.Id,
-                Method = notification.PaymentType ?? "midtrans",
-                Amount = decimal.TryParse(notification.GrossAmount, out var parsedAmt) ? parsedAmt : order.TotalAmount,
-                Status = STATUS.PENDING.ToString(),
-                TransactionRef = notification.TransactionId,
-                CreatedAt = DateTime.UtcNow
-            };
-            await paymentRepository.AddPaymentAsync(payment, ct);
-        }
-
-        var transactionStatus = notification.TransactionStatus?.ToLowerInvariant();
-        var fraudStatus = notification.FraudStatus?.ToLowerInvariant();
-
-        // Idempotency: check if already in terminal state
-        if (string.Equals(order.Status, STATUS.PAID.ToString(), StringComparison.OrdinalIgnoreCase) &&
-            (transactionStatus == "settlement" || transactionStatus == "capture"))
-        {
-            // Already settled idempotently
-            return true;
-        }
-
-        if (string.Equals(order.Status, STATUS.CANCELLED.ToString(), StringComparison.OrdinalIgnoreCase) &&
-            (transactionStatus == "cancel" || transactionStatus == "expire" || transactionStatus == "deny"))
-        {
-            // Already cancelled idempotently
-            return true;
-        }
-
-        if (transactionStatus == "capture")
-        {
-            if (fraudStatus == "accept")
-            {
-                MarkAsPaid(order, payment, notification);
+                return await handler.HandleAsync(notification, ct);
             }
         }
-        else if (transactionStatus == "settlement")
-        {
-            MarkAsPaid(order, payment, notification);
-        }
-        else if (transactionStatus == "cancel" || transactionStatus == "expire" || transactionStatus == "deny")
-        {
-            await MarkAsCancelledAndRestoreStockAsync(order, payment, ct);
-        }
-        else if (transactionStatus == "pending")
-        {
-            payment.Status = STATUS.PENDING.ToString();
-            order.Status = STATUS.PENDING.ToString();
-        }
 
-        await unitOfWork.SaveChangesAsync(ct);
-        return true;
-    }
-
-    private static void MarkAsPaid(Orders order, PaymentEntity payment, MidtransNotificationDto notification)
-    {
-        payment.Status = STATUS.PAID.ToString();
-        payment.PaidAt = DateTime.UtcNow;
-        if (!string.IsNullOrWhiteSpace(notification.TransactionId))
-        {
-            payment.TransactionRef = notification.TransactionId;
-        }
-        if (!string.IsNullOrWhiteSpace(notification.PaymentType))
-        {
-            payment.Method = notification.PaymentType;
-        }
-
-        order.Status = STATUS.PAID.ToString();
-    }
-
-    private async Task MarkAsCancelledAndRestoreStockAsync(Orders order, PaymentEntity payment, CancellationToken ct)
-    {
-        payment.Status = STATUS.CANCELLED.ToString();
-        order.Status = STATUS.CANCELLED.ToString();
-
-        // Atomically restore product stock
-        foreach (var item in order.Items)
-        {
-            await paymentRepository.TryRestoreStockAsync(item.ProductId, item.Quantity, ct);
-        }
+        throw new KeyNotFoundException($"No handler found to process transaction reference '{notification.OrderId}'");
     }
 }

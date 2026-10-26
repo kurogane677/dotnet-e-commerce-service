@@ -47,8 +47,8 @@ internal sealed class MembershipService(
         if (tier.MonthlyPrice <= 0) throw new ArgumentException("Free tiers do not require payment");
 
         var current = await repository.GetCurrentAsync(userId, ct);
-        if (current is not null && current.Status == "ACTIVE" && current.ExpiresAt > DateTime.UtcNow && current.MembershipTier.Rank >= tier.Rank)
-            throw new ArgumentException("Current membership is equal or higher");
+        if (current is not null && current.Status == "ACTIVE" && current.ExpiresAt > DateTime.UtcNow && current.MembershipTier.Rank > tier.Rank)
+            throw new ArgumentException("Current membership tier is higher");
 
         var user = await repository.GetUserByIdAsync(userId, ct) ?? throw new KeyNotFoundException("User not found");
 

@@ -33,10 +33,17 @@ public static class ApplicationModule
             sp.GetRequiredService<IProductImageRepository>(),
             sp.GetRequiredService<IUnitOfWork>(),
             sp.GetRequiredService<Ecommerce.Application.Common.Storage.IStorageService>()));
+        services.AddScoped<IPaymentWebhookHandler, OrderPaymentWebhookHandler>(sp => new OrderPaymentWebhookHandler(
+            sp.GetRequiredService<IPaymentRepository>(),
+            sp.GetRequiredService<IUnitOfWork>()));
+        services.AddScoped<IPaymentWebhookHandler, MembershipPaymentWebhookHandler>(sp => new MembershipPaymentWebhookHandler(
+            sp.GetRequiredService<IMembershipRepository>(),
+            sp.GetRequiredService<IUnitOfWork>()));
         services.AddScoped<IPaymentService>(sp => new PaymentService(
             sp.GetRequiredService<IPaymentRepository>(),
             sp.GetRequiredService<IUnitOfWork>(),
-            sp.GetRequiredService<IPaymentGateway>()));
+            sp.GetRequiredService<IPaymentGateway>(),
+            sp.GetServices<IPaymentWebhookHandler>()));
         services.AddAutoMapper(cfg => cfg.AddProfile<AuthMapper>());
         return services;
     }

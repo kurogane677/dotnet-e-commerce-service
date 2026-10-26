@@ -42,6 +42,22 @@ public class PaymentsController(IPaymentService paymentService) : ControllerBase
         return Ok(new { message = "Webhook processed successfully" });
     }
 
+    [HttpGet("api/payments/callback")]
+    [AllowAnonymous]
+    public IActionResult HandleMidtransCallback(
+        [FromQuery(Name = "order_id")] string? orderId,
+        [FromQuery(Name = "status_code")] string? statusCode,
+        [FromQuery(Name = "transaction_status")] string? transactionStatus)
+    {
+        return Ok(new
+        {
+            message = "Midtrans frontend redirect callback received",
+            orderId,
+            statusCode,
+            transactionStatus
+        });
+    }
+
     private (Guid ActorId, string Role) GetActorInfo()
     {
         var idClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
