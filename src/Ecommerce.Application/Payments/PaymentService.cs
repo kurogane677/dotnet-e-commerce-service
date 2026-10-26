@@ -3,6 +3,7 @@ using Ecommerce.Application.Repositories;
 using Ecommerce.Common.Errors;
 using Ecommerce.Domain.Commons.Enums;
 using Ecommerce.Domain.Entities.Transactions;
+using Ecommerce.Domain.Entities.User;
 using PaymentEntity = Ecommerce.Domain.Entities.Transactions.Payments;
 
 namespace Ecommerce.Application.Payments;
@@ -11,6 +12,7 @@ internal sealed class PaymentService(
     IPaymentRepository paymentRepository,
     IUnitOfWork unitOfWork,
     IPaymentGateway paymentGateway,
+    IMembershipRepository membershipRepository,
     IEnumerable<IPaymentWebhookHandler> webhookHandlers) : IPaymentService
 {
     public async Task<PaymentResponse> InitiateOrderPaymentAsync(
@@ -154,5 +156,150 @@ internal sealed class PaymentService(
         }
 
         throw new KeyNotFoundException($"No handler found to process transaction reference '{notification.OrderId}'");
+    }
+
+    public async Task<bool> HandleCallbackNotificationAsync(Guid orderId, String statusCode, String transactionStatus, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(orderId.ToString()) ||
+            string.IsNullOrWhiteSpace(statusCode) ||
+            string.IsNullOrWhiteSpace(transactionStatus))
+        {
+            throw new ArgumentException("Missing required callback notification fields");
+        }
+
+        if(await HandleAsync(orderId, statusCode, transactionStatus, ct))
+        {
+            return true;
+        }
+        else
+        {
+            return await MarkAsPaidMember(orderId, statusCode, transactionStatus, ct);
+        }
+
+        throw new KeyNotFoundException($"No handler found to process transaction reference '{orderId}'");
+    }
+
+    public async Task<bool> HandleAsync(Guid orderId, String statusCode, String transactionStatus, CancellationToken ct = default)
+    {
+
+        var order = await paymentRepository.FindOrderWithDetailsAsync(orderId, ct) ?? null;
+        if (order == null) return false;
+
+        var payment = await paymentRepository.FindPaymentByOrderIdAsync(orderId, ct) ?? throw new KeyNotFoundException($"Payment not found for order '{orderId}'");
+
+        // Idempotency: check if already in terminal state
+        if (string.Equals(order.Status, STATUS.PAID.ToString(), StringComparison.OrdinalIgnoreCase) &&
+            (transactionStatus == "settlement" || transactionStatus == "capture"))
+        {
+            return true;
+        }
+
+        if (string.Equals(order.Status, STATUS.CANCELLED.ToString(), StringComparison.OrdinalIgnoreCase) &&
+            (transactionStatus == "cancel" || transactionStatus == "expire" || transactionStatus == "deny"))
+        {
+            return true;
+        }
+
+        if (transactionStatus == "capture" || transactionStatus == "settlement")
+        {
+            MarkAsPaid(order, payment);
+        }
+        else if (transactionStatus == "cancel" || transactionStatus == "expire" || transactionStatus == "deny")
+        {
+            await MarkAsCancelledAndRestoreStockAsync(order, payment, ct);
+        }
+        else if (transactionStatus == "pending")
+        {
+            payment.Status = STATUS.PENDING.ToString();
+            order.Status = STATUS.PENDING.ToString();
+        }
+
+        await unitOfWork.SaveChangesAsync(ct);
+        return true;
+    }
+
+    private async Task MarkAsCancelledAndRestoreStockAsync(Orders order, PaymentEntity payment, CancellationToken ct)
+    {
+        payment.Status = STATUS.CANCELLED.ToString();
+        order.Status = STATUS.CANCELLED.ToString();
+
+        foreach (var item in order.Items)
+        {
+            await paymentRepository.TryRestoreStockAsync(item.ProductId, item.Quantity, ct);
+        }
+    }
+
+    private static void MarkAsPaid(Orders order, PaymentEntity payment)
+    {
+        payment.Status = STATUS.PAID.ToString();
+        payment.PaidAt = DateTime.UtcNow;
+        order.Status = STATUS.PAID.ToString();
+    }
+
+    private async Task<bool> MarkAsPaidMember(Guid orderId, String statusCode, String transactionStatus, CancellationToken ct)
+    {
+
+        var payment = await membershipRepository.GetPaymentAsync(orderId, ct)
+            ?? throw new KeyNotFoundException($"Membership payment with id {orderId} not found");
+
+        // Idempotency: if already paid or cancelled
+        if (string.Equals(payment.Status, "PAID", StringComparison.OrdinalIgnoreCase) &&
+            (transactionStatus == "settlement" || transactionStatus == "capture"))
+        {
+            return true;
+        }
+
+        if (string.Equals(payment.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase) &&
+            (transactionStatus == "cancel" || transactionStatus == "expire" || transactionStatus == "deny"))
+        {
+            return true;
+        }
+
+        if (transactionStatus == "settlement" || transactionStatus == "capture")
+        {
+            payment.Status = STATUS.PAID.ToString();
+            payment.PaidAt = DateTime.UtcNow;
+
+            // Activate or extend user membership
+            var tier = payment.MembershipTier ?? await membershipRepository.GetTierAsync(payment.MembershipTierId, ct)
+                ?? throw new KeyNotFoundException("Tier not found");
+
+            var current = await membershipRepository.GetCurrentAsync(payment.UserId, ct);
+            DateTime startDate = DateTime.UtcNow;
+            DateTime expiresDate = DateTime.UtcNow.AddMonths(1);
+
+            if (current is not null && current.Status == "ACTIVE" && current.ExpiresAt > DateTime.UtcNow && current.MembershipTierId == tier.Id)
+            {
+                // Recurring / Extension: extend from existing ExpiresAt
+                expiresDate = current.ExpiresAt.Value.AddMonths(1);
+                current.ExpiresAt = expiresDate;
+            }
+            else
+            {
+                if (current is not null) current.Status = "EXPIRED";
+
+                var membership = new UserMemberships
+                {
+                    UserId = payment.UserId,
+                    MembershipTierId = tier.Id,
+                    MembershipTier = tier,
+                    Status = "ACTIVE",
+                    StartedAt = startDate,
+                    ExpiresAt = expiresDate
+                };
+                await membershipRepository.AddAsync(membership, ct);
+            }
+        }
+        else if (transactionStatus == "cancel" || transactionStatus == "expire" || transactionStatus == "deny")
+        {
+            payment.Status = STATUS.CANCELLED.ToString();
+        }
+        else if (transactionStatus == "pending")
+        {
+            payment.Status = STATUS.PENDING.ToString();
+        }
+
+        await unitOfWork.SaveChangesAsync(ct);
+        return true;
     }
 }

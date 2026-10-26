@@ -21,7 +21,7 @@ public class SecurityHeadersMiddleware
             headers["X-Frame-Options"] = "DENY";
             headers["X-XSS-Protection"] = "0";
             headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
-            headers["Content-Security-Policy"] = "default-src 'self'; frame-ancestors 'none';";
+            //headers["Content-Security-Policy"] = "default-src 'self' http://localhost:5274 http://localhost:54363 ws://localhost:54363 wss://localhost:44379; frame-ancestors 'none';";
             headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
 
             if (context.Request.IsHttps)
