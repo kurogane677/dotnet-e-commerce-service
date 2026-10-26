@@ -12,6 +12,9 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        // Tests never call Midtrans: without a server key the in-memory gateway is registered
+        builder.UseSetting("Midtrans:ServerKey", "");
+
         builder.ConfigureServices(services =>
         {
             var descriptors = services.Where(d =>

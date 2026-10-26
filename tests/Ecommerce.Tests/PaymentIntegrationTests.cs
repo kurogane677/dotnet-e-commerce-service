@@ -172,6 +172,132 @@ public sealed class PaymentIntegrationTests : IClassFixture<CustomWebApplication
         Assert.Equal(initialStock + 3, updatedProduct.StockQty);
     }
 
+    [Fact]
+    public async Task Callback_IgnoresQueryStatus_WhenMidtransHasNoTransaction()
+    {
+        var (_, customerId) = await CreateAuthenticatedClientAsync("CUSTOMER");
+        var (order, _) = await CreateTestOrderAsync(customerId, STATUS.PENDING, 100000m);
+
+        // Anyone can type this URL; only Midtrans' own answer may change the order
+        var response = await _client.GetAsync($"/api/payments/callback?order_id={order.Id}&status_code=200&transaction_status=settlement");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(STATUS.PENDING.ToString(), await OrderStatusAsync(order.Id));
+    }
+
+    [Fact]
+    public async Task Callback_AppliesTheStatusMidtransReports()
+    {
+        var (_, customerId) = await CreateAuthenticatedClientAsync("CUSTOMER");
+        var (order, _) = await CreateTestOrderAsync(customerId, STATUS.PENDING, 100000m);
+        var gateway = Gateway();
+        gateway.TransactionStatuses[order.Id.ToString()] = new PaymentTransactionStatus(
+            OrderId: order.Id.ToString(),
+            StatusCode: "200",
+            GrossAmount: "100000.00",
+            SignatureKey: gateway.GenerateValidSignature(order.Id.ToString(), "200", "100000.00"),
+            TransactionStatus: "settlement",
+            FraudStatus: "accept",
+            TransactionId: $"trx-{Guid.NewGuid():N}",
+            PaymentType: "bank_transfer");
+
+        var response = await _client.GetAsync($"/api/payments/callback?order_id={order.Id}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(STATUS.PAID.ToString(), await OrderStatusAsync(order.Id));
+    }
+
+    [Fact]
+    public async Task MidtransWebhook_LateNotificationAfterPaid_LeavesOrderPaid()
+    {
+        var (_, customerId) = await CreateAuthenticatedClientAsync("CUSTOMER");
+        var (order, product) = await CreateTestOrderAsync(customerId, STATUS.PENDING, 60000m, itemQty: 3);
+
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsJsonAsync("/api/payments/midtrans/webhook", SignedNotification(order.Id, "60000.00", "settlement"))).StatusCode);
+        // e.g. an expire for an older attempt, or a pending delivered out of order
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsJsonAsync("/api/payments/midtrans/webhook", SignedNotification(order.Id, "60000.00", "expire", "407"))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await _client.PostAsJsonAsync("/api/payments/midtrans/webhook", SignedNotification(order.Id, "60000.00", "pending", "201"))).StatusCode);
+
+        Assert.Equal(STATUS.PAID.ToString(), await OrderStatusAsync(order.Id));
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<DatabaseContext>();
+        Assert.Equal(product.StockQty, (await db.Products.FirstAsync(p => p.Id == product.Id)).StockQty);
+    }
+
+    [Fact]
+    public async Task MidtransWebhook_DenyKeepsOrderOpenForAnotherTry()
+    {
+        var (_, customerId) = await CreateAuthenticatedClientAsync("CUSTOMER");
+        var (order, _) = await CreateTestOrderAsync(customerId, STATUS.PENDING, 80000m);
+
+        var response = await _client.PostAsJsonAsync("/api/payments/midtrans/webhook", SignedNotification(order.Id, "80000.00", "deny", "202"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(STATUS.PENDING.ToString(), await OrderStatusAsync(order.Id));
+    }
+
+    [Fact]
+    public async Task MidtransWebhook_GrossAmountMismatch_IsRejected()
+    {
+        var (_, customerId) = await CreateAuthenticatedClientAsync("CUSTOMER");
+        var (order, _) = await CreateTestOrderAsync(customerId, STATUS.PENDING, 90000m);
+
+        var response = await _client.PostAsJsonAsync("/api/payments/midtrans/webhook", SignedNotification(order.Id, "1000.00", "settlement"));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(STATUS.PENDING.ToString(), await OrderStatusAsync(order.Id));
+    }
+
+    [Fact]
+    public async Task MidtransWebhook_UnknownOrderId_IsAcknowledged()
+    {
+        // The dashboard's "test notification" uses an order_id that isn't ours; Midtrans retries non-2xx
+        var response = await _client.PostAsJsonAsync("/api/payments/midtrans/webhook", SignedNotification(Guid.NewGuid(), "10000.00", "settlement"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task InitiatePayment_Again_ReopensTheSameSnapPage()
+    {
+        var (customerClient, customerId) = await CreateAuthenticatedClientAsync("CUSTOMER");
+        var (order, _) = await CreateTestOrderAsync(customerId, STATUS.PENDING, 120000m);
+
+        var first = await RedirectUrlAsync(customerClient, order.Id);
+        var second = await RedirectUrlAsync(customerClient, order.Id);
+
+        Assert.Equal(first, second);
+    }
+
+    private InMemoryPaymentGateway Gateway() =>
+        _factory.Services.GetRequiredService<IPaymentGateway>() as InMemoryPaymentGateway
+        ?? throw new InvalidOperationException("Tests expect the in-memory payment gateway");
+
+    private MidtransNotificationDto SignedNotification(Guid orderId, string grossAmount, string transactionStatus, string statusCode = "200") => new(
+        OrderId: orderId.ToString(),
+        StatusCode: statusCode,
+        GrossAmount: grossAmount,
+        SignatureKey: Gateway().GenerateValidSignature(orderId.ToString(), statusCode, grossAmount),
+        TransactionStatus: transactionStatus,
+        FraudStatus: "accept",
+        TransactionId: $"trx-{Guid.NewGuid():N}",
+        PaymentType: "bank_transfer");
+
+    private async Task<string> OrderStatusAsync(Guid orderId)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<DatabaseContext>();
+        return (await db.Orders.AsNoTracking().FirstAsync(o => o.Id == orderId)).Status;
+    }
+
+    private static async Task<string> RedirectUrlAsync(HttpClient client, Guid orderId)
+    {
+        var response = await client.PostAsJsonAsync($"/api/orders/{orderId}/payments", new InitiatePaymentRequest("midtrans"));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return json.RootElement.GetProperty("data").GetProperty("redirectUrl").GetString()!;
+    }
+
     private async Task<(HttpClient Client, Guid UserId)> CreateAuthenticatedClientAsync(string roleName)
     {
         var email = $"user-{Guid.NewGuid():N}@example.com";

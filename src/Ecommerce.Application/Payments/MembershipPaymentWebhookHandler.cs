@@ -32,23 +32,19 @@ internal sealed class MembershipPaymentWebhookHandler(
         var payment = await membershipRepository.GetPaymentAsync(paymentId, ct)
             ?? throw new KeyNotFoundException($"Membership payment with id {paymentId} not found");
 
-        var transactionStatus = notification.TransactionStatus?.ToLowerInvariant();
-        var fraudStatus = notification.FraudStatus?.ToLowerInvariant();
-
-        // Idempotency: if already paid or cancelled
-        if (string.Equals(payment.Status, "PAID", StringComparison.OrdinalIgnoreCase) &&
-            (transactionStatus == "settlement" || transactionStatus == "capture"))
+        // PAID and CANCELLED are final: a duplicate, late or out-of-order notification must not
+        // extend the membership twice or undo it
+        if (!string.Equals(payment.Status, "PENDING", StringComparison.OrdinalIgnoreCase))
         {
             return true;
         }
 
-        if (string.Equals(payment.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase) &&
-            (transactionStatus == "cancel" || transactionStatus == "expire" || transactionStatus == "deny"))
+        if (!MidtransStatus.AmountMatches(notification.GrossAmount, payment.Amount))
         {
-            return true;
+            throw new ArgumentException($"Gross amount {notification.GrossAmount} doesn't match membership payment {paymentId}");
         }
 
-        if (transactionStatus == "settlement" || (transactionStatus == "capture" && fraudStatus == "accept"))
+        if (MidtransStatus.IsPaid(notification))
         {
             payment.Status = "PAID";
             payment.PaidAt = DateTime.UtcNow;
@@ -85,14 +81,11 @@ internal sealed class MembershipPaymentWebhookHandler(
                 await membershipRepository.AddAsync(membership, ct);
             }
         }
-        else if (transactionStatus == "cancel" || transactionStatus == "expire" || transactionStatus == "deny")
+        else if (MidtransStatus.IsFailed(notification))
         {
             payment.Status = "CANCELLED";
         }
-        else if (transactionStatus == "pending")
-        {
-            payment.Status = "PENDING";
-        }
+        // pending, deny and capture under fraud review leave the payment open
 
         await unitOfWork.SaveChangesAsync(ct);
         return true;

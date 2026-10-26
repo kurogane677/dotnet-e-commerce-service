@@ -3,7 +3,6 @@ using Ecommerce.Application.Repositories;
 using Ecommerce.Common.Errors;
 using Ecommerce.Domain.Commons.Enums;
 using Ecommerce.Domain.Entities.Transactions;
-using Ecommerce.Domain.Entities.User;
 using PaymentEntity = Ecommerce.Domain.Entities.Transactions.Payments;
 
 namespace Ecommerce.Application.Payments;
@@ -12,7 +11,6 @@ internal sealed class PaymentService(
     IPaymentRepository paymentRepository,
     IUnitOfWork unitOfWork,
     IPaymentGateway paymentGateway,
-    IMembershipRepository membershipRepository,
     IEnumerable<IPaymentWebhookHandler> webhookHandlers) : IPaymentService
 {
     public async Task<PaymentResponse> InitiateOrderPaymentAsync(
@@ -42,19 +40,36 @@ internal sealed class PaymentService(
             throw new ArgumentException("Order has already been paid.");
         }
 
+        // Midtrans keeps one transaction per order_id, so an unfinished payment reopens its Snap page
+        // instead of asking for a new token (which Midtrans refuses once a method such as a virtual
+        // account was chosen). Snap tokens last 24 hours.
+        var reusable = existingPayment is not null &&
+            string.Equals(existingPayment.Status, STATUS.PENDING.ToString(), StringComparison.OrdinalIgnoreCase) &&
+            !string.IsNullOrWhiteSpace(existingPayment.TransactionRef) &&
+            (existingPayment.UpdatedAt ?? existingPayment.CreatedAt) > DateTime.UtcNow.AddHours(-23);
+        if (reusable)
+        {
+            return ToResponse(existingPayment!, existingPayment!.TransactionRef, paymentGateway.GetRedirectUrl(existingPayment.TransactionRef!));
+        }
+
+        // Midtrans takes whole rupiah only ("must not contain cent for currency IDR") and requires
+        // gross_amount to equal the sum of item_details, so each unit price is rounded first and
+        // the amount charged is summed from those lines rather than rounded from the cents total
         var items = order.Items.Select(item => new PaymentItemDetail(
             Id: item.ProductId.ToString(),
-            Price: item.UnitPrice,
+            Price: Math.Round(item.UnitPrice, MidpointRounding.AwayFromZero),
             Quantity: item.Quantity,
             Name: item.Product?.Name ?? "Product Item"
         )).ToList();
+
+        var grossAmount = items.Sum(item => item.Price * item.Quantity);
 
         var customerName = order.User?.FullName ?? "Customer";
         var customerEmail = order.User?.Email ?? "customer@example.com";
 
         var gatewayResult = await paymentGateway.CreateSnapTransactionAsync(new PaymentTransactionRequest(
             OrderId: order.Id,
-            GrossAmount: order.TotalAmount,
+            GrossAmount: grossAmount,
             CustomerFirstName: customerName,
             CustomerEmail: customerEmail,
             Items: items
@@ -67,7 +82,7 @@ internal sealed class PaymentService(
                 Id = Guid.NewGuid(),
                 OrderId = order.Id,
                 Method = string.IsNullOrWhiteSpace(request.Method) ? "midtrans" : request.Method,
-                Amount = order.TotalAmount,
+                Amount = grossAmount,
                 Status = STATUS.PENDING.ToString(),
                 TransactionRef = gatewayResult.Token,
                 CreatedAt = DateTime.UtcNow
@@ -77,24 +92,28 @@ internal sealed class PaymentService(
         else
         {
             existingPayment.TransactionRef = gatewayResult.Token;
+            existingPayment.Amount = grossAmount;
+            existingPayment.UpdatedAt = DateTime.UtcNow;
             existingPayment.Method = string.IsNullOrWhiteSpace(request.Method) ? "midtrans" : request.Method;
         }
 
         await unitOfWork.SaveChangesAsync(ct);
 
-        return new PaymentResponse(
-            Id: existingPayment.Id,
-            OrderId: existingPayment.OrderId,
-            Method: existingPayment.Method,
-            Amount: existingPayment.Amount,
-            Status: existingPayment.Status,
-            SnapToken: gatewayResult.Token,
-            RedirectUrl: gatewayResult.RedirectUrl,
-            TransactionRef: existingPayment.TransactionRef,
-            PaidAt: existingPayment.PaidAt,
-            CreatedAt: existingPayment.CreatedAt
-        );
+        return ToResponse(existingPayment, gatewayResult.Token, gatewayResult.RedirectUrl);
     }
+
+    private static PaymentResponse ToResponse(PaymentEntity payment, string? snapToken, string? redirectUrl) => new(
+        Id: payment.Id,
+        OrderId: payment.OrderId,
+        Method: payment.Method,
+        Amount: payment.Amount,
+        Status: payment.Status,
+        SnapToken: snapToken,
+        RedirectUrl: redirectUrl,
+        TransactionRef: payment.TransactionRef,
+        PaidAt: payment.PaidAt,
+        CreatedAt: payment.CreatedAt
+    );
 
     public async Task<IReadOnlyList<PaymentResponse>> GetOrderPaymentsAsync(
         Guid actorId,
@@ -125,6 +144,9 @@ internal sealed class PaymentService(
         )).ToList();
     }
 
+    // Midtrans' HTTP notification. Only a valid signature (SHA-512 of order_id, status_code,
+    // gross_amount and the server key) is trusted. Returns false for an order_id that isn't ours,
+    // e.g. the dashboard's test notification.
     public async Task<bool> HandleWebhookNotificationAsync(MidtransNotificationDto notification, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(notification.OrderId) ||
@@ -155,151 +177,35 @@ internal sealed class PaymentService(
             }
         }
 
-        throw new KeyNotFoundException($"No handler found to process transaction reference '{notification.OrderId}'");
+        return false;
     }
 
-    public async Task<bool> HandleCallbackNotificationAsync(Guid orderId, String statusCode, String transactionStatus, CancellationToken ct = default)
+    // The browser coming back from Snap. Its query string is only a hint anyone can type, so the
+    // transaction is looked up with Midtrans and that answer goes through the webhook path. This
+    // also settles payments when the webhook can't reach the server (local development).
+    public async Task<string?> HandleCallbackNotificationAsync(string orderId, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(orderId.ToString()) ||
-            string.IsNullOrWhiteSpace(statusCode) ||
-            string.IsNullOrWhiteSpace(transactionStatus))
+        if (!Guid.TryParse(orderId, out _))
         {
-            throw new ArgumentException("Missing required callback notification fields");
+            throw new ArgumentException("Invalid order_id");
         }
 
-        if(await HandleAsync(orderId, statusCode, transactionStatus, ct))
+        var status = await paymentGateway.GetTransactionStatusAsync(orderId, ct);
+        if (status is null)
         {
-            return true;
-        }
-        else
-        {
-            return await MarkAsPaidMember(orderId, statusCode, transactionStatus, ct);
+            return null;
         }
 
-        throw new KeyNotFoundException($"No handler found to process transaction reference '{orderId}'");
-    }
-
-    public async Task<bool> HandleAsync(Guid orderId, String statusCode, String transactionStatus, CancellationToken ct = default)
-    {
-
-        var order = await paymentRepository.FindOrderWithDetailsAsync(orderId, ct) ?? null;
-        if (order == null) return false;
-
-        var payment = await paymentRepository.FindPaymentByOrderIdAsync(orderId, ct) ?? throw new KeyNotFoundException($"Payment not found for order '{orderId}'");
-
-        // Idempotency: check if already in terminal state
-        if (string.Equals(order.Status, STATUS.PAID.ToString(), StringComparison.OrdinalIgnoreCase) &&
-            (transactionStatus == "settlement" || transactionStatus == "capture"))
-        {
-            return true;
-        }
-
-        if (string.Equals(order.Status, STATUS.CANCELLED.ToString(), StringComparison.OrdinalIgnoreCase) &&
-            (transactionStatus == "cancel" || transactionStatus == "expire" || transactionStatus == "deny"))
-        {
-            return true;
-        }
-
-        if (transactionStatus == "capture" || transactionStatus == "settlement")
-        {
-            MarkAsPaid(order, payment);
-        }
-        else if (transactionStatus == "cancel" || transactionStatus == "expire" || transactionStatus == "deny")
-        {
-            await MarkAsCancelledAndRestoreStockAsync(order, payment, ct);
-        }
-        else if (transactionStatus == "pending")
-        {
-            payment.Status = STATUS.PENDING.ToString();
-            order.Status = STATUS.PENDING.ToString();
-        }
-
-        await unitOfWork.SaveChangesAsync(ct);
-        return true;
-    }
-
-    private async Task MarkAsCancelledAndRestoreStockAsync(Orders order, PaymentEntity payment, CancellationToken ct)
-    {
-        payment.Status = STATUS.CANCELLED.ToString();
-        order.Status = STATUS.CANCELLED.ToString();
-
-        foreach (var item in order.Items)
-        {
-            await paymentRepository.TryRestoreStockAsync(item.ProductId, item.Quantity, ct);
-        }
-    }
-
-    private static void MarkAsPaid(Orders order, PaymentEntity payment)
-    {
-        payment.Status = STATUS.PAID.ToString();
-        payment.PaidAt = DateTime.UtcNow;
-        order.Status = STATUS.PAID.ToString();
-    }
-
-    private async Task<bool> MarkAsPaidMember(Guid orderId, String statusCode, String transactionStatus, CancellationToken ct)
-    {
-
-        var payment = await membershipRepository.GetPaymentAsync(orderId, ct)
-            ?? throw new KeyNotFoundException($"Membership payment with id {orderId} not found");
-
-        // Idempotency: if already paid or cancelled
-        if (string.Equals(payment.Status, "PAID", StringComparison.OrdinalIgnoreCase) &&
-            (transactionStatus == "settlement" || transactionStatus == "capture"))
-        {
-            return true;
-        }
-
-        if (string.Equals(payment.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase) &&
-            (transactionStatus == "cancel" || transactionStatus == "expire" || transactionStatus == "deny"))
-        {
-            return true;
-        }
-
-        if (transactionStatus == "settlement" || transactionStatus == "capture")
-        {
-            payment.Status = STATUS.PAID.ToString();
-            payment.PaidAt = DateTime.UtcNow;
-
-            // Activate or extend user membership
-            var tier = payment.MembershipTier ?? await membershipRepository.GetTierAsync(payment.MembershipTierId, ct)
-                ?? throw new KeyNotFoundException("Tier not found");
-
-            var current = await membershipRepository.GetCurrentAsync(payment.UserId, ct);
-            DateTime startDate = DateTime.UtcNow;
-            DateTime expiresDate = DateTime.UtcNow.AddMonths(1);
-
-            if (current is not null && current.Status == "ACTIVE" && current.ExpiresAt > DateTime.UtcNow && current.MembershipTierId == tier.Id)
-            {
-                // Recurring / Extension: extend from existing ExpiresAt
-                expiresDate = current.ExpiresAt.Value.AddMonths(1);
-                current.ExpiresAt = expiresDate;
-            }
-            else
-            {
-                if (current is not null) current.Status = "EXPIRED";
-
-                var membership = new UserMemberships
-                {
-                    UserId = payment.UserId,
-                    MembershipTierId = tier.Id,
-                    MembershipTier = tier,
-                    Status = "ACTIVE",
-                    StartedAt = startDate,
-                    ExpiresAt = expiresDate
-                };
-                await membershipRepository.AddAsync(membership, ct);
-            }
-        }
-        else if (transactionStatus == "cancel" || transactionStatus == "expire" || transactionStatus == "deny")
-        {
-            payment.Status = STATUS.CANCELLED.ToString();
-        }
-        else if (transactionStatus == "pending")
-        {
-            payment.Status = STATUS.PENDING.ToString();
-        }
-
-        await unitOfWork.SaveChangesAsync(ct);
-        return true;
+        await HandleWebhookNotificationAsync(new MidtransNotificationDto(
+            OrderId: status.OrderId,
+            StatusCode: status.StatusCode,
+            GrossAmount: status.GrossAmount,
+            SignatureKey: status.SignatureKey,
+            TransactionStatus: status.TransactionStatus,
+            FraudStatus: status.FraudStatus,
+            TransactionId: status.TransactionId,
+            PaymentType: status.PaymentType
+        ), ct);
+        return status.TransactionStatus;
     }
 }
