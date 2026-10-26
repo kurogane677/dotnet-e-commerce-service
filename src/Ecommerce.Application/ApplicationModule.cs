@@ -1,6 +1,7 @@
 using AutoMapper;
 using Ecommerce.Application.Addresses;
 using Ecommerce.Application.Membership;
+using Ecommerce.Application.Order;
 using Ecommerce.Application.Catalog;
 using Ecommerce.Application.Cart;
 using Ecommerce.Application.Checkout;
@@ -28,6 +29,7 @@ public static class ApplicationModule
         services.AddScoped<ICatalogService>(sp => new CatalogService(sp.GetRequiredService<ICatalogRepository>(), sp.GetRequiredService<IUnitOfWork>()));
         services.AddScoped<ICartService>(sp => new CartService(sp.GetRequiredService<ICartRepository>(), sp.GetRequiredService<IUnitOfWork>()));
         services.AddScoped<ICheckoutService>(sp => new CheckoutService(sp.GetRequiredService<ICheckoutRepository>(), sp.GetRequiredService<IUnitOfWork>()));
+        services.AddScoped<IOrderService>(sp => new OrderService(sp.GetRequiredService<IOrderRepository>()));
         services.AddScoped<IProductImageService>(sp => new ProductImageService(
             sp.GetRequiredService<ICatalogRepository>(),
             sp.GetRequiredService<IProductImageRepository>(),
