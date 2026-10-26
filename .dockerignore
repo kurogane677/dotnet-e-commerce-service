@@ -20,6 +20,12 @@
 **/npm-debug.log
 **/obj
 **/secrets.dev.yaml
+# Configuration comes from environment variables; never bake appsettings (it holds secrets) into an image
+**/appsettings*.json
+**/.env.*
+graphify-out
+tests
+docs
 **/values.dev.yaml
 LICENSE
 README.md

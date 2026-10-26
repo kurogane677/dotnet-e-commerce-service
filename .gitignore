@@ -89,6 +89,7 @@ secrets.json
 .env
 .env.*
 !.env.example
+!.env.*.example
 
 # ==========================
 # OS generated files

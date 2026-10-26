@@ -1,0 +1,156 @@
+# Test → build images → deploy to the staging server over SSH.
+#
+# Runs on pushes to the `staging` branch, or by hand (Actions → Staging → Run workflow).
+# Images go to GitHub Container Registry: ghcr.io/<owner>/<repo>/api and …/migrator.
+#
+# Set these in Settings → Environments → staging:
+#   secrets
+#     STAGING_HOST            server address
+#     STAGING_USER            SSH user, allowed to run docker
+#     STAGING_SSH_KEY         private key for that user (the public key in its authorized_keys)
+#     STAGING_SSH_KNOWN_HOSTS output of `ssh-keyscan <host>`, so the host key is pinned
+#     STAGING_ENV_FILE        the filled-in .env.staging (see .env.staging.example)
+#   variables (optional)
+#     STAGING_DEPLOY_PATH     directory on the server (relative to the SSH user's home), default ecommerce-staging
+#     STAGING_SSH_PORT        default 22
+name: Staging
+
+on:
+  push:
+    branches: [staging]
+  workflow_dispatch:
+
+concurrency:
+  group: staging
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    env:
+      # Placeholders only. The connection string points at a closed port on purpose: the test
+      # classes below use an in-memory database and must never reach a real one.
+      ConnectionStrings__DefaultConnection: Host=127.0.0.1;Port=1;Database=none;Username=none;Password=none;Timeout=2
+      Jwt__key: ci-only-placeholder-0123456789abcdef0123456789abcdef
+      Jwt__issuer: ci
+      Jwt__audience: ci
+      Jwt__expiresTime: "3600000"
+      Midtrans__ServerKey: ""
+      CloudflareR2__AccountId: ""
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Test
+        # Left out until fixed: Order/Checkout integration tests use the real database from
+        # appsettings.json, and Auth/Cart ones trip the server-wide rate limiter (429)
+        run: >
+          dotnet test tests/Ecommerce.Tests --configuration Release
+          --filter "FullyQualifiedName!~OrderIntegrationTests&FullyQualifiedName!~CheckoutIntegrationTests&FullyQualifiedName!~AuthIntegrationTests&FullyQualifiedName!~CartIntegrationTests"
+
+  build:
+    needs: test
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      api-image: ${{ steps.names.outputs.api }}
+      migrator-image: ${{ steps.names.outputs.migrator }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Image names
+        id: names
+        run: |
+          repo="ghcr.io/${GITHUB_REPOSITORY,,}"
+          echo "api=$repo/api:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          echo "migrator=$repo/migrator:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+          echo "api_staging=$repo/api:staging" >> "$GITHUB_OUTPUT"
+          echo "migrator_staging=$repo/migrator:staging" >> "$GITHUB_OUTPUT"
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push API
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: final
+          push: true
+          tags: |
+            ${{ steps.names.outputs.api }}
+            ${{ steps.names.outputs.api_staging }}
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,scope=api,mode=max
+      - name: Build and push migrator
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: migrator
+          push: true
+          tags: |
+            ${{ steps.names.outputs.migrator }}
+            ${{ steps.names.outputs.migrator_staging }}
+          cache-from: type=gha,scope=migrator
+          cache-to: type=gha,scope=migrator,mode=max
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: staging
+    permissions:
+      contents: read
+      packages: read
+    env:
+      DEPLOY_PATH: ${{ vars.STAGING_DEPLOY_PATH || 'ecommerce-staging' }}
+      SSH_PORT: ${{ vars.STAGING_SSH_PORT || '22' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Set up SSH
+        env:
+          SSH_KEY: ${{ secrets.STAGING_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/staging
+          chmod 600 ~/.ssh/staging
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+          cat > ~/.ssh/config <<EOF
+          Host staging
+            HostName ${{ secrets.STAGING_HOST }}
+            User ${{ secrets.STAGING_USER }}
+            Port ${SSH_PORT}
+            IdentityFile ~/.ssh/staging
+            StrictHostKeyChecking yes
+          EOF
+      - name: Upload compose file and environment
+        env:
+          ENV_FILE: ${{ secrets.STAGING_ENV_FILE }}
+        run: |
+          ssh staging "mkdir -p ${DEPLOY_PATH}"
+          scp docker-compose.staging.yml "staging:${DEPLOY_PATH}/docker-compose.staging.yml"
+          # Written with mode 600 and never echoed
+          printf '%s\n' "$ENV_FILE" | ssh staging "umask 077 && cat > ${DEPLOY_PATH}/.env.staging"
+      - name: Pull and start
+        env:
+          API_IMAGE: ${{ needs.build.outputs.api-image }}
+          MIGRATOR_IMAGE: ${{ needs.build.outputs.migrator-image }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          printf '%s' "$REGISTRY_TOKEN" | ssh staging "docker login ghcr.io -u ${{ github.actor }} --password-stdin"
+          ssh staging "cd ${DEPLOY_PATH} && \
+            export API_IMAGE='${API_IMAGE}' MIGRATOR_IMAGE='${MIGRATOR_IMAGE}' && \
+            docker compose -f docker-compose.staging.yml --env-file .env.staging pull migrate api && \
+            docker compose -f docker-compose.staging.yml --env-file .env.staging up -d --no-build --remove-orphans && \
+            docker image prune -f"
+          # The job token expires with the job; don't leave it on the server
+          ssh staging "docker logout ghcr.io"
+      - name: Show status
+        if: always()
+        run: ssh staging "cd ${DEPLOY_PATH} && docker compose -f docker-compose.staging.yml --env-file .env.staging ps && docker compose -f docker-compose.staging.yml --env-file .env.staging logs --tail 50 migrate api" || true
