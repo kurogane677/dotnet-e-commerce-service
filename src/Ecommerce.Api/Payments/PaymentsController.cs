@@ -44,11 +44,13 @@ public class PaymentsController(IPaymentService paymentService) : ControllerBase
 
     [HttpGet("api/payments/callback")]
     [AllowAnonymous]
-    public IActionResult HandleMidtransCallback(
-        [FromQuery(Name = "order_id")] string? orderId,
-        [FromQuery(Name = "status_code")] string? statusCode,
-        [FromQuery(Name = "transaction_status")] string? transactionStatus)
+    public async Task<IActionResult> HandleMidtransCallback(
+        [FromQuery(Name = "order_id")] string orderId,
+        [FromQuery(Name = "status_code")] string statusCode,
+        [FromQuery(Name = "transaction_status")] string transactionStatus,
+        CancellationToken ct)
     {
+        await paymentService.HandleCallbackNotificationAsync(Guid.Parse(orderId), statusCode, transactionStatus, ct);
         return Ok(new
         {
             message = "Midtrans frontend redirect callback received",
