@@ -11,6 +11,7 @@ internal sealed class CartRepository(DatabaseContext context) : ICartRepository
     {
         return await context.CartItems
             .Include(x => x.Product)
+                .ThenInclude(p => p.Images)
             .Where(x => x.UserId == userId)
             .OrderByDescending(x => x.AddedAt)
             .ToListAsync(ct);
@@ -20,6 +21,7 @@ internal sealed class CartRepository(DatabaseContext context) : ICartRepository
     {
         return context.CartItems
             .Include(x => x.Product)
+                .ThenInclude(p => p.Images)
             .FirstOrDefaultAsync(x => x.UserId == userId && x.Id == cartItemId, ct);
     }
 
@@ -27,12 +29,16 @@ internal sealed class CartRepository(DatabaseContext context) : ICartRepository
     {
         return context.CartItems
             .Include(x => x.Product)
+                .ThenInclude(p => p.Images)
             .FirstOrDefaultAsync(x => x.UserId == userId && x.ProductId == productId, ct);
     }
 
     public Task<Products?> FindProductForCartAsync(Guid productId, CancellationToken ct = default)
     {
-        return context.Products.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.Id == productId, ct);
+        return context.Products
+            .IgnoreQueryFilters()
+            .Include(p => p.Images)
+            .FirstOrDefaultAsync(x => x.Id == productId, ct);
     }
 
     public async Task AddCartItemAsync(CartItems item, CancellationToken ct = default)
