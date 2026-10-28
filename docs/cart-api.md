@@ -12,6 +12,6 @@ Base path: `/api/cart`. All endpoints require JWT bearer authentication; cart da
 
 Add item: `{"productId":"<guid>","quantity":1}`. Update: `{"quantity":2}`.
 
-Response contains `items` (`id`, `productId`, `productName`, `productSku`, `unitPrice`, `quantity`, `subtotal`, `availableStock`, `addedAt`), `totalQuantity`, and `totalAmount`. Prices reflect cart service response; checkout must revalidate stock and price.
+Response contains `items` (`id`, `productId`, `productName`, `productSku`, `unitPrice`, `quantity`, `subtotal`, `availableStock`, `imageUrl`, `addedAt`), `totalQuantity`, and `totalAmount`. Prices reflect cart service response; checkout must revalidate stock and price.
 
 Invalid input or unavailable product returns an API error; exact status depends on exception mapping.

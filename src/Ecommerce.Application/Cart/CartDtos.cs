@@ -9,6 +9,7 @@ public sealed record CartItemResponse(
     int Quantity,
     decimal Subtotal,
     int AvailableStock,
+    string? ImageUrl,
     DateTime AddedAt
 );
 

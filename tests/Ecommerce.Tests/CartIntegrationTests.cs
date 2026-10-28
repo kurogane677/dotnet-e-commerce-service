@@ -223,4 +223,59 @@ public sealed class CartIntegrationTests : IClassFixture<CustomWebApplicationFac
         using var cartAJson = JsonDocument.Parse(await cartA.Content.ReadAsStringAsync());
         Assert.Equal(2, cartAJson.RootElement.GetProperty("data").GetProperty("totalQuantity").GetInt32());
     }
+
+    [Fact]
+    public async Task Cart_ProductWithImages_ReturnsImageUrlInCartItemResponse()
+    {
+        var (client, _) = await CreateAuthenticatedUserAsync("cartimguser");
+        var productId = Guid.NewGuid();
+        var product = new Products
+        {
+            Id = productId,
+            Name = "Product With Image",
+            Price = 150_000m,
+            StockQty = 10,
+            Sku = $"SKU-{Guid.NewGuid():N}"[..12],
+            IsActive = true,
+            Images = new List<ProductImages>
+            {
+                new()
+                {
+                    Id = Guid.NewGuid(),
+                    ProductId = productId,
+                    Url = "https://images.example.com/secondary.png",
+                    IsPrimary = false,
+                    SortOrder = 2
+                },
+                new()
+                {
+                    Id = Guid.NewGuid(),
+                    ProductId = productId,
+                    Url = "https://images.example.com/primary.png",
+                    IsPrimary = true,
+                    SortOrder = 1
+                }
+            }
+        };
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<DatabaseContext>();
+            db.Products.Add(product);
+            await db.SaveChangesAsync();
+        }
+
+        var addRes = await client.PostAsJsonAsync("/api/cart/items", new AddCartItemRequest(product.Id, 1));
+        Assert.Equal(HttpStatusCode.OK, addRes.StatusCode);
+        using var addJson = JsonDocument.Parse(await addRes.Content.ReadAsStringAsync());
+        var addedImageUrl = addJson.RootElement.GetProperty("data").GetProperty("imageUrl").GetString();
+        Assert.Equal("https://images.example.com/primary.png", addedImageUrl);
+
+        var getRes = await client.GetAsync("/api/cart");
+        Assert.Equal(HttpStatusCode.OK, getRes.StatusCode);
+        using var getJson = JsonDocument.Parse(await getRes.Content.ReadAsStringAsync());
+        var items = getJson.RootElement.GetProperty("data").GetProperty("items");
+        var itemImageUrl = items[0].GetProperty("imageUrl").GetString();
+        Assert.Equal("https://images.example.com/primary.png", itemImageUrl);
+    }
 }

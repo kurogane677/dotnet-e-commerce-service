@@ -111,6 +111,15 @@ internal sealed class CartService(ICartRepository repository, IUnitOfWork unitOf
     {
         var unitPrice = item.Product?.Price ?? 0m;
         var subtotal = unitPrice * item.Quantity;
+        var imageUrl = item.Product?.Images?
+            .Where(x => x.IsPrimary)
+            .Select(x => x.Url)
+            .FirstOrDefault()
+            ?? item.Product?.Images?
+                .OrderBy(x => x.SortOrder)
+                .Select(x => x.Url)
+                .FirstOrDefault();
+
         return new CartItemResponse(
             item.Id,
             item.ProductId,
@@ -120,6 +129,7 @@ internal sealed class CartService(ICartRepository repository, IUnitOfWork unitOf
             item.Quantity,
             subtotal,
             item.Product?.StockQty ?? 0,
+            imageUrl,
             item.AddedAt
         );
     }

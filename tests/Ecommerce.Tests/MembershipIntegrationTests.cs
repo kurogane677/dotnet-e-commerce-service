@@ -34,7 +34,7 @@ public partial class AuthIntegrationTests
  // Generate valid signature using test Midtrans server key
  // Midtrans hash: SHA512(order_id + status_code + gross_amount + server_key)
  var serverKey = "SB-Mid-server-TEST_KEY_DUMMY";
- var grossAmount = "9.99";
+ var grossAmount = data.GetProperty("amount").GetDecimal().ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
  var statusCode = "200";
  var rawSig = $"{paymentId}{statusCode}{grossAmount}{serverKey}";
  using var sha = System.Security.Cryptography.SHA512.Create();
@@ -77,10 +77,11 @@ public partial class AuthIntegrationTests
  _client.DefaultRequestHeaders.Authorization = null;
 
  using var payJson = JsonDocument.Parse(await payResponse.Content.ReadAsStringAsync());
- var paymentId = payJson.RootElement.GetProperty("data").GetProperty("paymentId").GetString()!;
+ var payData = payJson.RootElement.GetProperty("data");
+ var paymentId = payData.GetProperty("paymentId").GetString()!;
 
  var serverKey = "SB-Mid-server-TEST_KEY_DUMMY";
- var grossAmount = "9.99";
+ var grossAmount = payData.GetProperty("amount").GetDecimal().ToString("F2", System.Globalization.CultureInfo.InvariantCulture);
  var statusCode = "200";
  var rawSig = $"{paymentId}{statusCode}{grossAmount}{serverKey}";
  using var sha = System.Security.Cryptography.SHA512.Create();
