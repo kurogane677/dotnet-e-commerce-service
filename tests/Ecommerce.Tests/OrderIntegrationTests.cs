@@ -280,4 +280,102 @@ public class OrderIntegrationTests : IClassFixture<WebApplicationFactory<Program
         Assert.Contains(orders, o => o.Id == cancelledOrder.Id);
         Assert.DoesNotContain(orders, o => o.Id == pendingOrder.Id);
     }
+
+    [Fact]
+    public async Task CancelOrder_OwnerPending_ReturnsOkAndRestoresStock()
+    {
+        var (buyerClient, userId) = await CreateAuthenticatedClientAsync("BUYER");
+        var order = await SeedOrderAsync(userId, "PENDING", 25000m);
+        var productId = order.Items.First().ProductId;
+
+        using var scopeBefore = _factory.Services.CreateScope();
+        var dbBefore = scopeBefore.ServiceProvider.GetRequiredService<EcommerceDbContext>();
+        var productBefore = await dbBefore.Products.FindAsync(productId);
+        Assert.NotNull(productBefore);
+        var initialStock = productBefore.StockQty;
+
+        var response = await buyerClient.PostAsync($"/api/orders/{order.Id}/cancel", null);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        using var scopeAfter = _factory.Services.CreateScope();
+        var dbAfter = scopeAfter.ServiceProvider.GetRequiredService<EcommerceDbContext>();
+        var cancelledOrder = await dbAfter.Orders.FindAsync(order.Id);
+        Assert.NotNull(cancelledOrder);
+        Assert.Equal("CANCELLED", cancelledOrder.Status);
+
+        var productAfter = await dbAfter.Products.FindAsync(productId);
+        Assert.NotNull(productAfter);
+        Assert.Equal(initialStock + 1, productAfter.StockQty);
+    }
+
+    [Fact]
+    public async Task CancelOrder_OtherUser_ReturnsForbidden()
+    {
+        var (_, ownerId) = await CreateAuthenticatedClientAsync("BUYER");
+        var (otherBuyerClient, _) = await CreateAuthenticatedClientAsync("BUYER");
+        var order = await SeedOrderAsync(ownerId, "PENDING", 25000m);
+
+        var response = await otherBuyerClient.PostAsync($"/api/orders/{order.Id}/cancel", null);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CancelOrder_NonPendingOrder_ReturnsConflict()
+    {
+        var (buyerClient, userId) = await CreateAuthenticatedClientAsync("BUYER");
+        var order = await SeedOrderAsync(userId, "COMPLETED", 25000m);
+
+        var response = await buyerClient.PostAsync($"/api/orders/{order.Id}/cancel", null);
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CancelOrder_Admin_CanCancelAnyPendingOrder()
+    {
+        var (_, userId) = await CreateAuthenticatedClientAsync("BUYER");
+        var (adminClient, _) = await CreateAuthenticatedClientAsync("ADMIN");
+        var order = await SeedOrderAsync(userId, "PENDING", 30000m);
+
+        var response = await adminClient.PostAsync($"/api/orders/{order.Id}/cancel", null);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<EcommerceDbContext>();
+        var cancelled = await db.Orders.FindAsync(order.Id);
+        Assert.NotNull(cancelled);
+        Assert.Equal("CANCELLED", cancelled.Status);
+    }
+
+    [Fact]
+    public async Task CancelExpiredOrders_ViaService_CancelsAndRestoresStock()
+    {
+        var (_, userId) = await CreateAuthenticatedClientAsync("BUYER");
+        var order = await SeedOrderAsync(userId, "PENDING", 15000m);
+        var productId = order.Items.First().ProductId;
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<EcommerceDbContext>();
+            var seeded = await db.Orders.FindAsync(order.Id);
+            Assert.NotNull(seeded);
+            seeded.CreatedAt = DateTime.UtcNow.AddHours(-25);
+            await db.SaveChangesAsync();
+        }
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var orderService = scope.ServiceProvider.GetRequiredService<Ecommerce.Application.Order.IOrderService>();
+            var cancelledCount = await orderService.CancelExpiredOrdersAsync(TimeSpan.FromHours(24), 50);
+            Assert.True(cancelledCount >= 1);
+
+            var db = scope.ServiceProvider.GetRequiredService<EcommerceDbContext>();
+            var updated = await db.Orders.FindAsync(order.Id);
+            Assert.NotNull(updated);
+            Assert.Equal("CANCELLED", updated.Status);
+
+            var product = await db.Products.FindAsync(productId);
+            Assert.NotNull(product);
+            Assert.Equal(11, product.StockQty);
+        }
+    }
 }
