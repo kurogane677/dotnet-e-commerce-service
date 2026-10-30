@@ -1,4 +1,5 @@
 using System.Text;
+using Ecommerce.Api.Order;
 using Ecommerce.Application.Catalog;
 using Ecommerce.Bootstrapper;
 using Ecommerce.Common;
@@ -17,6 +18,8 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services
     .AddCommonModule()
     .AddEcommerceModules(builder.Configuration);
+
+builder.Services.AddHostedService<OrderExpirationWorker>();
 
 // 2. Response Wrapper & Validation Standardization
 builder.Services.AddControllers(options =>

@@ -37,4 +37,11 @@ public sealed class OrdersController(IOrderService orderService) : ControllerBas
         var order = await orderService.GetOrderByIdAsync(id, UserId, IsAdmin, ct);
         return Ok(order);
     }
+
+    [HttpPost("{id:guid}/cancel")]
+    public async Task<IActionResult> CancelOrder(Guid id, CancellationToken ct)
+    {
+        var order = await orderService.CancelOrderAsync(id, UserId, IsAdmin, ct);
+        return Ok(order);
+    }
 }
